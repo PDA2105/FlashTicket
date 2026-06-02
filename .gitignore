@@ -1,0 +1,115 @@
+# =========================================================================
+# 🎯 .NET / C# (Backend) Rules
+# =========================================================================
+# User-specific files & Solution preferences
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.slnx.user
+
+# Build results (Compiled files)
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Re]leases/
+x64/
+x86/
+[Aa]rm/
+[Aa]rm64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Roslyn cache & NuGet auto-generated files
+*.csproj.nuget.g.props
+*.csproj.nuget.g.targets
+project.lock.json
+project.fragment.lock.json
+
+# =========================================================================
+# 🎯 Node.js / ReactJS (Frontend) Rules
+# =========================================================================
+# Dependencies
+node_modules/
+/pnpm-lock.yaml
+/package-lock.json
+/yarn.lock
+
+# Production / Build outputs
+dist/
+build/
+out/
+.next/
+.nuxt/
+.cache/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# =========================================================================
+# 🛡️ Testing & Code Coverage Reports
+# =========================================================================
+[Tt]est[Rr]esult*/
+[Cc]overage/
+*.codecoverage
+*.artifacts
+App_Data/*.ldf
+App_Data/*.mdf
+
+# =========================================================================
+# 🐳 Docker & Containerization
+# =========================================================================
+.docker/
+docker-compose.override.yml
+
+# =========================================================================
+# ⚙️ IDEs, Editors & System Tools (Antigravity, Cursor, VS, VS Code)
+# =========================================================================
+.vs/
+.idea/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# =========================================================================
+# 🔒 Security, Local Databases & Environment files (CRITICAL)
+# =========================================================================
+# Block all local secret environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+
+# Block SQLite local databases & backup files
+*.db
+*.db-shm
+*.db-wal
+*.bak
+*.sql
+
+# =========================================================================
+# 📂 Media Uploads & Temp Storage (Avoid pushing test assets)
+# =========================================================================
+**/wwwroot/uploads/
+**/wwwroot/images/test/
+**/storage/downloads/
+**/storage/uploads/
+
+# =========================================================================
+# 💻 Operating System Files
+# =========================================================================
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini

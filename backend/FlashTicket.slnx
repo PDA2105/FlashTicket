@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="FlashTicket.API/FlashTicket.API.csproj" />
+  <Project Path="FlashTicket.Application/FlashTicket.Application.csproj" />
+  <Project Path="FlashTicket.Domain/FlashTicket.Domain.csproj" />
+  <Project Path="FlashTicket.Infrastructure/FlashTicket.Infrastructure.csproj" />
+</Solution>

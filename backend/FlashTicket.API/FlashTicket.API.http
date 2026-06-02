@@ -1,0 +1,6 @@
+@FlashTicket.API_HostAddress = http://localhost:5213
+
+GET {{FlashTicket.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
