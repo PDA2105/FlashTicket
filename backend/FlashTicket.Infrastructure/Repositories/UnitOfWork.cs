@@ -1,0 +1,36 @@
+using FlashTicket.Application.Repositories;
+
+namespace FlashTicket.Infrastructure.Repositories;
+
+public class UnitOfWork : IUnitOfWork
+{
+    // Một DbContext duy nhất cho toàn bộ UnitOfWork
+    private readonly FlashTicketDbContext _context;
+
+    // Lazy initialization — chỉ tạo Repository khi lần đầu được truy cập
+    private IEventRepository? _events;
+    private ITicketRepository? _tickets;
+
+    public UnitOfWork(FlashTicketDbContext context)
+    {
+        _context = context;
+    }
+
+    // Truyền chính _context này vào tất cả Repository
+    // → Đảm bảo tất cả Repository thấy cùng một trạng thái ChangeTracker
+    public IEventRepository Events
+        => _events ??= new EventRepository(_context);
+
+    public ITicketRepository Tickets
+        => _tickets ??= new TicketRepository(_context);
+
+    public async Task<int> SaveChangesAsync()
+    {
+        return await _context.SaveChangesAsync();
+    }
+
+    public void Dispose()
+    {
+        _context.Dispose();
+    }
+}
