@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using FlashTicket.Infrastructure;
 using FlashTicket.Application.Repositories; 
 using FlashTicket.Infrastructure.Repositories;
+using FlashTicket.API.Middlewares;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +23,7 @@ if (app.Environment.IsDevelopment())
     
 }
 
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.MapControllers();
 app.UseHttpsRedirection();
 
