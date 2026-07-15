@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using FlashTicket.Domain.Entities; // Tham chiếu đến tận lớp Domain
 using FlashTicket.Application.Exceptions;
-using Microsoft.AspNetCore.Mvc;
 
 namespace FlashTicket.API.Controllers;
 

@@ -10,6 +10,7 @@ public class UnitOfWork : IUnitOfWork
     // Lazy initialization — chỉ tạo Repository khi lần đầu được truy cập
     private IEventRepository? _events;
     private ITicketRepository? _tickets;
+    private IUserRepository? _users;
 
     public UnitOfWork(FlashTicketDbContext context)
     {
@@ -23,6 +24,9 @@ public class UnitOfWork : IUnitOfWork
 
     public ITicketRepository Tickets
         => _tickets ??= new TicketRepository(_context);
+
+    public IUserRepository Users
+        => _users ??= new UserRepository(_context);
 
     public async Task<int> SaveChangesAsync()
     {

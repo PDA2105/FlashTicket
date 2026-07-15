@@ -10,6 +10,7 @@ public interface IUnitOfWork : IDisposable
 {
     IEventRepository Events { get; }
     ITicketRepository Tickets { get; }
+    IUserRepository Users { get; }
 
     Task<int> SaveChangesAsync();
 }
