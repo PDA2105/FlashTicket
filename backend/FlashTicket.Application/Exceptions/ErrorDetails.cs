@@ -5,6 +5,7 @@ public class ErrorDetails
 {
     public int StatusCode { get; set; }
     public string Message { get; set; } = string.Empty;
+    public object? Errors { get; set; }
 
     /// <summary>
     /// Chỉ bật khi môi trường là Development.

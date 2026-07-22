@@ -7,7 +7,9 @@ using FlashTicket.Application.Repositories;
 using FlashTicket.Infrastructure.Repositories;
 using FlashTicket.API.Middlewares;
 using FlashTicket.Application.Security;
-using FlashTicket.Infrastructure.Security;  
+using FlashTicket.Infrastructure.Security; 
+using FluentValidation; 
+using FlashTicket.Application.Validators;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,6 +53,9 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+// Đăng ký tự động tất cả Validator nằm cùng Assembly với RegisterRequestValidator
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
+
 var app = builder.Build();
 
 // ==========================================
@@ -80,28 +85,4 @@ app.MapControllers();
 // 3. CÁC ENDPOINT KHÁC (TESTING)
 // ==========================================
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
-
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}

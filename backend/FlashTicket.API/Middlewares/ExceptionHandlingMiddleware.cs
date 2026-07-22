@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FlashTicket.Application.Exceptions;
+using FluentValidation; // Cần thiết để nhận biết ValidationException
 
 namespace FlashTicket.API.Middlewares;
 
@@ -42,9 +43,22 @@ public class ExceptionHandlingMiddleware
         // --- Bước 1: Phân loại Exception → xác định Status Code và Message ---
         int statusCode;
         string message;
+        object? errors = null;
 
         switch (exception)
         {
+            case ValidationException validationEx:
+                statusCode = (int)HttpStatusCode.BadRequest;     // 400
+                message = "Dữ liệu đầu vào không hợp lệ.";
+                // Gom danh sách lỗi dưới dạng: { "Tên_trường": ["Thông báo lỗi 1", "Thông báo lỗi 2"] }
+                errors = validationEx.Errors
+                    .GroupBy(e => e.PropertyName)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(e => e.ErrorMessage).ToArray()
+                    );
+                break;
+
             case NotFoundException notFoundEx:
                 statusCode = (int)HttpStatusCode.NotFound;       // 404
                 message = notFoundEx.Message;
@@ -68,6 +82,7 @@ public class ExceptionHandlingMiddleware
         {
             StatusCode = statusCode,
             Message = message,
+            Errors = errors,
             Timestamp = DateTime.UtcNow,
             // DetailedMessage chỉ điền khi đang ở môi trường Development
             DetailedMessage = _env.IsDevelopment() ? exception.ToString() : null

@@ -1,7 +1,9 @@
 using FlashTicket.Application.Security;
+using FlashTicket.Application.DTOs;
 using FlashTicket.Domain.Entities;
 using FlashTicket.Application.Repositories; // Đảm bảo import namespace chứa IUnitOfWork
 using Microsoft.AspNetCore.Mvc;
+using FluentValidation;
 
 namespace FlashTicket.API.Controllers;
 
@@ -24,8 +26,17 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+    public async Task<IActionResult> Register(
+        [FromBody] RegisterRequest request,
+        [FromServices] IValidator<RegisterRequest> validator)
     {
+        // 0. Kiểm tra dữ liệu đầu vào (Validation)
+        var validationResult = await validator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            throw new ValidationException(validationResult.Errors);
+        }
+
         // 1. Kiểm tra email trùng lặp trong DB
         var existingUsers = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email);
         if (existingUsers.Any())
