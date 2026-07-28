@@ -1,5 +1,6 @@
+using System;
 using FluentValidation;
-using FlashTicket.Application.DTOs;
+using FlashTicket.Application.DTOs.Events;
 
 namespace FlashTicket.Application.Validators;
 
@@ -21,5 +22,20 @@ public class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
         RuleFor(x => x.EndTime)
             .NotEmpty().WithMessage("Thời gian kết thúc không được để trống.")
             .GreaterThan(x => x.StartTime).WithMessage("Thời gian kết thúc phải diễn ra sau thời gian bắt đầu.");
+
+        RuleFor(x => x.Tickets)
+            .NotEmpty().WithMessage("Phải khởi tạo ít nhất một hạng vé cho sự kiện.");
+
+        RuleForEach(x => x.Tickets).ChildRules(ticket =>
+        {
+            ticket.RuleFor(t => t.TicketType)
+                .NotEmpty().WithMessage("Loại vé không được để trống.");
+
+            ticket.RuleFor(t => t.Price)
+                .GreaterThan(0).WithMessage("Giá vé phải lớn hơn 0 VNĐ.");
+
+            ticket.RuleFor(t => t.TotalQuantity)
+                .GreaterThan(0).WithMessage("Số lượng vé phát hành phải lớn hơn 0.");
+        });
     }
-}
+}

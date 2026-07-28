@@ -1,3 +1,6 @@
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace FlashTicket.Application.Repositories;
 
 /// <summary>
@@ -12,5 +15,5 @@ public interface IUnitOfWork : IDisposable
     ITicketRepository Tickets { get; }
     IUserRepository Users { get; }
 
-    Task<int> SaveChangesAsync();
-}
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

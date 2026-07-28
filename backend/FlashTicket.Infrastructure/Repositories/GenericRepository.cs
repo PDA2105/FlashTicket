@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.Linq.Expressions;
+using System.Threading;
+using System.Threading.Tasks;
 using FlashTicket.Application.Repositories;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,8 +13,6 @@ namespace FlashTicket.Infrastructure.Repositories;
 /// </summary>
 public class GenericRepository<T> : IGenericRepository<T> where T : class
 {
-    // DbContext được inject vào qua constructor.
-    // Đây là lý do duy nhất Infrastructure được biết đến FlashTicketDbContext.
     protected readonly FlashTicketDbContext _context;
 
     protected readonly DbSet<T> _dbSet;
@@ -19,28 +20,27 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
     public GenericRepository(FlashTicketDbContext context)
     {
         _context = context;
-        _dbSet = context.Set<T>(); // EF Core tự tìm DbSet khớp với kiểu T
+        _dbSet = context.Set<T>();
     }
 
-    public async Task<T?> GetByIdAsync(int id)
+    public async Task<T?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        return await _dbSet.FindAsync(id);
+        return await _dbSet.FindAsync(new object[] { id }, cancellationToken);
     }
 
-    public async Task<IEnumerable<T>> GetAllAsync()
+    public async Task<IReadOnlyList<T>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        return await _dbSet.AsNoTracking().ToListAsync();
+        return await _dbSet.AsNoTracking().ToListAsync(cancellationToken);
     }
 
-    public async Task<IEnumerable<T>> FindAsync(Expression<Func<T, bool>> expression)
+    public async Task<IReadOnlyList<T>> FindAsync(Expression<Func<T, bool>> expression, CancellationToken cancellationToken = default)
     {
-        // Where lọc theo điều kiện, AsNoTracking tăng hiệu năng vì chỉ đọc
-        return await _dbSet.Where(expression).AsNoTracking().ToListAsync();
+        return await _dbSet.Where(expression).AsNoTracking().ToListAsync(cancellationToken);
     }
 
-    public async Task AddAsync(T entity)
+    public async Task AddAsync(T entity, CancellationToken cancellationToken = default)
     {
-        await _dbSet.AddAsync(entity);
+        await _dbSet.AddAsync(entity, cancellationToken);
     }
 
     public void Update(T entity)
@@ -52,4 +52,4 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
     {
         _dbSet.Remove(entity);
     }
-}
+}

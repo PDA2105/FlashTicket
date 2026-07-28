@@ -28,17 +28,18 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register(
         [FromBody] RegisterRequest request,
-        [FromServices] IValidator<RegisterRequest> validator)
+        [FromServices] IValidator<RegisterRequest> validator,
+        CancellationToken cancellationToken)
     {
         // 0. Kiểm tra dữ liệu đầu vào (Validation)
-        var validationResult = await validator.ValidateAsync(request);
+        var validationResult = await validator.ValidateAsync(request, cancellationToken);
         if (!validationResult.IsValid)
         {
             throw new ValidationException(validationResult.Errors);
         }
 
         // 1. Kiểm tra email trùng lặp trong DB
-        var existingUsers = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email);
+        var existingUsers = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email, cancellationToken);
         if (existingUsers.Any())
         {
             return BadRequest(new { Message = "Email này đã được đăng ký sử dụng." });
@@ -54,22 +55,22 @@ public class AuthController : ControllerBase
             Name = request.Name,
             Email = request.Email,
             PasswordHash = hashedPassword,
-            Role = "Customer" // Role mặc định ban đầu
+            Role = UserRoles.Customer // Sử dụng hằng số đã định nghĩa ở Domain
         };
 
         // Lưu vào Database thông qua UnitOfWork
-        await _unitOfWork.Users.AddAsync(newUser);
-        await _unitOfWork.SaveChangesAsync(); // Chốt giao dịch xuống DB thực tế
+        await _unitOfWork.Users.AddAsync(newUser, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken); // Chốt giao dịch xuống DB thực tế
 
         // 4. Trả về thông báo thành công
         return Ok(new { Message = "Đăng ký tài khoản thành công!" });
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request)
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         // 1. Tìm User theo Email trong DB
-        var users = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email);
+        var users = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email, cancellationToken);
         var user = users.FirstOrDefault();
 
         // Nếu không thấy user nào khớp email

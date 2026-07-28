@@ -1,18 +1,21 @@
+using System.Collections.Generic;
 using System.Linq.Expressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FlashTicket.Application.Repositories;
 
 public interface IGenericRepository<T> where T : class
 {
-    Task<T?> GetByIdAsync(int id);
+    Task<T?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
-    Task<IEnumerable<T>> GetAllAsync();
+    Task<IReadOnlyList<T>> GetAllAsync(CancellationToken cancellationToken = default);
 
-    Task<IEnumerable<T>> FindAsync(Expression<Func<T, bool>> expression);
+    Task<IReadOnlyList<T>> FindAsync(Expression<Func<T, bool>> expression, CancellationToken cancellationToken = default);
 
-    Task AddAsync(T entity);
+    Task AddAsync(T entity, CancellationToken cancellationToken = default);
 
     void Update(T entity);
 
     void Delete(T entity);
-}
+}

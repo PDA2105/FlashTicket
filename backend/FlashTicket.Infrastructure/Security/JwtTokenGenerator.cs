@@ -38,7 +38,14 @@ public class JwtTokenGenerator : IJwtTokenGenerator
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         // 4. Thiết lập thời gian hết hạn (Expiration) - ví dụ: 1 giờ hoặc lấy từ cấu hình
-        var expiryHours = double.Parse(_configuration["Jwt:ExpiryInHours"] ?? "1");
+        if (!double.TryParse(
+            _configuration["Jwt:ExpiryInHours"],
+            System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var expiryHours))
+        {
+            expiryHours = 1.0; // Giá trị mặc định an toàn
+        }
         var expires = DateTime.UtcNow.AddHours(expiryHours);
 
         // 5. Khởi tạo Token Object

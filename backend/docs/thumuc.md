@@ -12,6 +12,7 @@ backend/
 │   ├── Buoi_4_Exception_Handling.md
 │   ├── Buoi_5_Authentication_JWT.md
 │   ├── Buoi_6_Authorization_FluentValidation.md
+│   ├── Buoi_7_Core_Domain_Event_Ticket.md
 │   └── thumuc.md                          # Tài liệu cấu trúc thư mục (File này)
 │
 ├── FlashTicket.Domain/                    # TẦNG DOMAIN: Tầng cốt lõi nhất, chứa thực thể nghiệp vụ của hệ thống
@@ -20,20 +21,34 @@ backend/
 │
 ├── FlashTicket.Application/               # TẦNG APPLICATION: Chứa logic nghiệp vụ ứng dụng và các Interfaces định nghĩa
 │   ├── DTOs/                              # Các đối tượng vận chuyển dữ liệu (Data Transfer Objects)
+│   │   ├── Events/                        # Nhóm DTOs liên quan đến nghiệp vụ Event & Ticket
+│   │   │   ├── CreateEventRequest.cs
+│   │   │   ├── CreateTicketInEventRequest.cs
+│   │   │   ├── EventResponse.cs
+│   │   │   ├── EventSummaryResponse.cs
+│   │   │   ├── TicketResponse.cs
+│   │   │   └── EventQueryParameters.cs
 │   │   ├── AuthDtos.cs
-│   │   ├── EventDtos.cs
-│   │   └── TicketDtos.cs
+│   │   ├── TicketDtos.cs
+│   │   └── PagedResult.cs                 # Lớp generic chứa dữ liệu phân trang dùng chung
 │   ├── Validators/                        # Bộ quy tắc kiểm tra dữ liệu đầu vào (FluentValidation)
 │   │   ├── RegisterRequestValidator.cs
 │   │   ├── CreateEventRequestValidator.cs
 │   │   └── CreateTicketRequestValidator.cs
 │   ├── Repositories/                      # Khai báo các Interface truy vấn (IUnitOfWork, IGenericRepository)
+│   ├── Services/                          # Chứa interfaces và lớp triển khai nghiệp vụ cụ thể (Use Cases)
+│   │   ├── IEventService.cs
+│   │   └── EventService.cs
+│   ├── Mapping/                           # Cấu hình ánh xạ dữ liệu (AutoMapper Profiles)
+│   │   └── EventMappingProfile.cs
 │   ├── Security/                          # Khai báo các Interface bảo mật (IPasswordHasher, IJwtTokenGenerator)
 │   ├── Exceptions/                        # Định nghĩa Custom Exceptions & cấu trúc lỗi chuẩn hóa (ErrorDetails)
 │   └── FlashTicket.Application.csproj
 │
 ├── FlashTicket.Infrastructure/            # TẦNG INFRASTRUCTURE: Hiện thực hóa các interface, kết nối DB & thư viện ngoài
 │   ├── Repositories/                      # Triển khai chi tiết truy vấn DB (UnitOfWork, GenericRepository)
+│   ├── Extensions/                        # Tiện ích mở rộng hạ tầng (QueryableExtensions phân trang DB)
+│   │   └── QueryableExtensions.cs
 │   ├── Security/                          # Triển khai thuật toán băm mật khẩu BCrypt, sinh JWT Token
 │   ├── Migrations/                        # File sinh tự động từ EF Core để đồng bộ cấu trúc bảng xuống SQL Server
 │   ├── FlashTicketDbContext.cs            # EF Core Database Context cấu hình kết nối DB
@@ -65,8 +80,10 @@ backend/
 * **Mục đích**: Chứa logic luồng công việc (Application Business Rules / Use Cases).
 * **Đặc điểm**: Chỉ phụ thuộc vào tầng `Domain`. Nó định nghĩa **CÁI GÌ** hệ thống sẽ làm, thông qua các Interface, nhưng không quan tâm **LÀM NHƯ THẾ NÀO**.
 * **Thành phần**:
-  * `DTOs`: Chứa các bản ghi `record` đóng gói dữ liệu gửi từ client lên (`Request`) hoặc trả từ server về (`Response`).
+  * `DTOs`: Chứa các bản ghi `record` đóng gói dữ liệu gửi từ client lên (`Request`) hoặc trả từ server về (`Response`) cùng các lớp bọc phân trang như `PagedResult`.
   * `Validators`: Chứa bộ quy tắc kiểm định dữ liệu đầu vào (Ví dụ: Email phải có `@`, giá vé phải `> 0`).
+  * `Services`: Triển khai trực tiếp logic luồng công việc nghiệp vụ của ứng dụng (`EventService`), điều phối luồng dữ liệu.
+  * `Mapping`: Định nghĩa quy tắc ánh xạ tự động dữ liệu giữa Entities và DTOs (`EventMappingProfile`).
   * `Repositories` / `Security`: Định nghĩa các Interface giao tiếp. Ví dụ: định nghĩa hàm `HashPassword` nhưng không cần biết thuật toán băm là gì (sẽ được tầng Infrastructure thực hiện).
   * `Exceptions`: Chứa các class định nghĩa lỗi nghiệp vụ (như `NotFoundException`, `BadRequestException`).
 
@@ -76,6 +93,7 @@ backend/
 * **Thành phần**:
   * `FlashTicketDbContext`: Cầu nối trực tiếp với Database SQL Server sử dụng Entity Framework Core.
   * `Repositories`: Hiện thực hóa chi tiết cách lưu/truy vấn dữ liệu từ SQL Server (SQL queries, SaveChanges).
+  * `Extensions`: Tiện ích mở rộng hạ tầng (như `QueryableExtensions` chứa phân trang `ToPagedListAsync` bất đồng bộ tối ưu ở tầng DB).
   * `Security`: Nơi cài đặt thuật toán băm thực tế (như dùng thư viện BCrypt.Net) và tạo chữ ký số JWT.
   * `Migrations`: Quản lý lịch sử thay đổi cấu trúc bảng của database.
 
