@@ -10,5 +10,7 @@ public interface IEventService
 {
     Task<EventResponse> CreateEventAsync(CreateEventRequest request, CancellationToken cancellationToken = default);
     Task<EventResponse> GetEventByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<EventResponse> UpdateEventAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default);
+    Task DeleteEventAsync(Guid id, CancellationToken cancellationToken = default);
     Task<PagedResult<EventSummaryResponse>> GetEventsAsync(EventQueryParameters parameters, CancellationToken cancellationToken = default);
 }

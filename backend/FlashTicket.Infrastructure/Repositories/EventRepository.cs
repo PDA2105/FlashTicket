@@ -32,53 +32,10 @@ public class EventRepository : GenericRepository<Event>, IEventRepository
     {
         var query = _dbSet.AsNoTracking().AsQueryable();
 
-        // 1. Lọc theo từ khóa (SearchTerm)
-        if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
-        {
-            var term = parameters.SearchTerm.Trim().ToLower();
-            query = query.Where(e => e.Title.ToLower().Contains(term) || 
-                                     e.Description.ToLower().Contains(term) || 
-                                     e.Location.ToLower().Contains(term));
-        }
+        // Áp dụng bộ lọc động và sắp xếp từ Extension Method
+        query = query.BuildEventFilterQuery(parameters);
 
-        // 2. Lọc theo khoảng thời gian (StartDate, EndDate)
-        if (parameters.StartDate.HasValue)
-        {
-            query = query.Where(e => e.StartTime >= parameters.StartDate.Value);
-        }
-        if (parameters.EndDate.HasValue)
-        {
-            query = query.Where(e => e.StartTime <= parameters.EndDate.Value);
-        }
-
-        // 3. Sắp xếp (SortBy)
-        if (!string.IsNullOrWhiteSpace(parameters.SortBy))
-        {
-            query = parameters.SortBy.ToLower() switch
-            {
-                "title" => parameters.IsDescending 
-                    ? query.OrderByDescending(e => e.Title) 
-                    : query.OrderBy(e => e.Title),
-                "location" => parameters.IsDescending 
-                    ? query.OrderByDescending(e => e.Location) 
-                    : query.OrderBy(e => e.Location),
-                "starttime" => parameters.IsDescending 
-                    ? query.OrderByDescending(e => e.StartTime) 
-                    : query.OrderBy(e => e.StartTime),
-                "createdat" => parameters.IsDescending 
-                    ? query.OrderByDescending(e => e.CreatedAt) 
-                    : query.OrderBy(e => e.CreatedAt),
-                _ => parameters.IsDescending 
-                    ? query.OrderByDescending(e => e.StartTime) 
-                    : query.OrderBy(e => e.StartTime)
-            };
-        }
-        else
-        {
-            query = query.OrderBy(e => e.StartTime);
-        }
-
-        // 4. Phân trang
+        // Phân trang và thực thi truy vấn
         return await query.ToPagedListAsync(parameters.PageIndex, parameters.PageSize, cancellationToken);
     }
-}
+}

@@ -60,6 +60,70 @@ public class EventService : IEventService
         return _mapper.Map<EventResponse>(eventEntity);
     }
 
+    public async Task<EventResponse> UpdateEventAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default)
+    {
+        // 1. Kiểm tra sự tồn tại (bao gồm cả Tickets để phục vụ logic nghiệp vụ)
+        var existingEvent = await _unitOfWork.Events.GetByIdWithTicketsAsync(id, cancellationToken);
+        if (existingEvent == null)
+        {
+            // Ném NotFoundException để Global Exception Middleware tự bóc tách thành HTTP 404
+            throw new NotFoundException("Event", id);
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+
+        // 2. RÀNG BUỘC NGHIỆP VỤ 1: Nếu sự kiện đã diễn ra -> Không cho cập nhật
+        if (existingEvent.StartTime <= utcNow)
+        {
+            throw new BadRequestException("Không thể cập nhật sự kiện đã hoặc đang diễn ra.");
+        }
+
+        // 3. RÀNG BUỘC NGHIỆP VỤ 2: Nếu có thay đổi thời gian bắt đầu
+        if (existingEvent.StartTime != request.StartTime)
+        {
+            // Kiểm tra xem đã có vé nào được bán ra chưa (AvailableQuantity < TotalQuantity)
+            bool hasTicketsSold = existingEvent.Tickets.Any(t => t.AvailableQuantity < t.TotalQuantity);
+            if (hasTicketsSold)
+            {
+                throw new BadRequestException("Không thể thay đổi thời gian diễn ra của sự kiện khi đã có vé được bán ra.");
+            }
+        }
+
+        // 4. Tiến hành gán cập nhật thông tin
+        existingEvent.Title = request.Title;
+        existingEvent.Description = request.Description;
+        existingEvent.Location = request.Location;
+        existingEvent.StartTime = request.StartTime;
+        existingEvent.EndTime = request.EndTime;
+
+        _unitOfWork.Events.Update(existingEvent);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return _mapper.Map<EventResponse>(existingEvent);
+    }
+
+    public async Task DeleteEventAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        // 1. Kiểm tra tồn tại
+        var existingEvent = await _unitOfWork.Events.GetByIdWithTicketsAsync(id, cancellationToken);
+        if (existingEvent == null)
+        {
+            throw new NotFoundException("Event", id);
+        }
+
+        // 2. RÀNG BUỘC NGHIỆP VỤ: Không cho xóa sự kiện đã bán được vé hoặc đã diễn ra
+        if (existingEvent.Tickets.Any(t => t.AvailableQuantity < t.TotalQuantity))
+        {
+            throw new BadRequestException("Không thể xóa sự kiện đã bán được vé. Hãy cân nhắc dời lịch hoặc hủy vé trước.");
+        }
+
+        // 3. Thực hiện Soft Delete
+        existingEvent.IsDeleted = true;
+
+        _unitOfWork.Events.Update(existingEvent);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<PagedResult<EventSummaryResponse>> GetEventsAsync(EventQueryParameters parameters, CancellationToken cancellationToken = default)
     {
         // Truy vấn phân trang & lọc dữ liệu dưới Database ở tầng Repository

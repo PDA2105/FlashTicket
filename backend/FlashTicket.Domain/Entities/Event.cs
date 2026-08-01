@@ -12,6 +12,7 @@ namespace FlashTicket.Domain.Entities
         public DateTime StartTime { get; set; }
         public DateTime EndTime { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public bool IsDeleted { get; set; } = false;
 
         // Mối quan hệ: Một Event có nhiều Ticket
         public virtual ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();

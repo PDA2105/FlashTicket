@@ -40,6 +40,7 @@ namespace FlashTicket.Infrastructure
                 entity.ToTable("Events");
                 entity.HasKey(e => e.Id);
 
+                entity.HasQueryFilter(e => !e.IsDeleted);
                 entity.Property(e => e.Title).IsRequired().HasMaxLength(250); // Ràng buộc theo yêu cầu đề bài
                 entity.Property(e => e.Description).HasMaxLength(1000);
                 entity.Property(e => e.Location).IsRequired().HasMaxLength(500);
