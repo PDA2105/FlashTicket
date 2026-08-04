@@ -16,6 +16,6 @@ namespace FlashTicket.Domain.Entities
         public virtual Event Event { get; set; } = null!;
         
         // Mối quan hệ: Một Ticket có nhiều Order
-        public virtual ICollection<Order> Orders { get; set; } = new List<Order>();
+        public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
     }
 }

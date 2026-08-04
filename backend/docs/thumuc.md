@@ -13,10 +13,17 @@ backend/
 │   ├── Buoi_5_Authentication_JWT.md
 │   ├── Buoi_6_Authorization_FluentValidation.md
 │   ├── Buoi_7_Core_Domain_Event_Ticket.md
+│   ├── Buoi_8_Complete_Events_Management.md
+│   ├── Buoi_9_Order_Checkout_Transactions.md
 │   └── thumuc.md                          # Tài liệu cấu trúc thư mục (File này)
 │
 ├── FlashTicket.Domain/                    # TẦNG DOMAIN: Tầng cốt lõi nhất, chứa thực thể nghiệp vụ của hệ thống
-│   ├── Entities/                          # Thực thể Database (User, Event, Ticket, Order...)
+│   ├── Entities/                          # Thực thể Database (User, Event, Ticket, Order, OrderDetail...)
+│   │   ├── Event.cs
+│   │   ├── Ticket.cs
+│   │   ├── User.cs
+│   │   ├── Order.cs
+│   │   └── OrderDetail.cs
 │   └── FlashTicket.Domain.csproj
 │
 ├── FlashTicket.Application/               # TẦNG APPLICATION: Chứa logic nghiệp vụ ứng dụng và các Interfaces định nghĩa
@@ -28,6 +35,11 @@ backend/
 │   │   │   ├── EventSummaryResponse.cs
 │   │   │   ├── TicketResponse.cs
 │   │   │   └── EventQueryParameters.cs
+│   │   ├── Orders/                        # Nhóm DTOs liên quan đến nghiệp vụ Đặt vé & Checkout
+│   │   │   ├── OrderItemRequest.cs
+│   │   │   ├── CreateOrderRequest.cs
+│   │   │   ├── OrderItemResponse.cs
+│   │   │   └── OrderResponse.cs
 │   │   ├── AuthDtos.cs
 │   │   ├── TicketDtos.cs
 │   │   └── PagedResult.cs                 # Lớp generic chứa dữ liệu phân trang dùng chung
@@ -35,18 +47,21 @@ backend/
 │   │   ├── RegisterRequestValidator.cs
 │   │   ├── CreateEventRequestValidator.cs
 │   │   └── CreateTicketRequestValidator.cs
-│   ├── Repositories/                      # Khai báo các Interface truy vấn (IUnitOfWork, IGenericRepository)
+│   ├── Repositories/                      # Khai báo các Interface truy vấn (IUnitOfWork, IGenericRepository, IOrderRepository, IUserRepository, ITicketRepository, IEventRepository)
 │   ├── Services/                          # Chứa interfaces và lớp triển khai nghiệp vụ cụ thể (Use Cases)
 │   │   ├── IEventService.cs
-│   │   └── EventService.cs
+│   │   ├── EventService.cs
+│   │   ├── IOrderService.cs
+│   │   └── OrderService.cs
 │   ├── Mapping/                           # Cấu hình ánh xạ dữ liệu (AutoMapper Profiles)
-│   │   └── EventMappingProfile.cs
+│   │   ├── EventMappingProfile.cs
+│   │   └── OrderMappingProfile.cs
 │   ├── Security/                          # Khai báo các Interface bảo mật (IPasswordHasher, IJwtTokenGenerator)
 │   ├── Exceptions/                        # Định nghĩa Custom Exceptions & cấu trúc lỗi chuẩn hóa (ErrorDetails)
 │   └── FlashTicket.Application.csproj
 │
 ├── FlashTicket.Infrastructure/            # TẦNG INFRASTRUCTURE: Hiện thực hóa các interface, kết nối DB & thư viện ngoài
-│   ├── Repositories/                      # Triển khai chi tiết truy vấn DB (UnitOfWork, GenericRepository)
+│   ├── Repositories/                      # Triển khai chi tiết truy vấn DB (UnitOfWork, GenericRepository, UserRepository, TicketRepository, EventRepository, OrderRepository)
 │   ├── Extensions/                        # Tiện ích mở rộng hạ tầng (QueryableExtensions phân trang DB)
 │   │   └── QueryableExtensions.cs
 │   ├── Security/                          # Triển khai thuật toán băm mật khẩu BCrypt, sinh JWT Token
@@ -58,6 +73,7 @@ backend/
     ├── Controllers/                       # Nơi định nghĩa các endpoints RESTful API tiếp nhận HTTP Request
     │   ├── AuthController.cs
     │   ├── EventController.cs
+    │   ├── OrdersController.cs
     │   └── CheckController.cs
     ├── Middlewares/                       # Bộ lọc HTTP Request Pipeline (ExceptionHandlingMiddleware)
     ├── Properties/                        # Cấu hình môi trường chạy local (launchSettings.json)

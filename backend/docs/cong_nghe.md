@@ -1,0 +1,153 @@
+# Báo cáo Kiến trúc Công nghệ & Các Phương pháp Tối ưu hóa (FlashTicket Backend)
+
+Tài liệu này tổng hợp chi tiết **Bản đồ Công nghệ (Technology Stack)**, các mẫu thiết kế (Design Patterns), kiến trúc hệ thống và giải pháp tối ưu hóa hiệu năng đang được áp dụng trong dự án **FlashTicket (Backend)**.
+
+---
+
+## 🌐 1. Bản Đồ Công Nghệ (Technology Stack)
+
+Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nhất kết hợp với các thư viện chuẩn công nghiệp để đảm bảo hiệu năng và tính bảo mật cao:
+
+### 1.1. Nền tảng cốt lõi (Core Platform)
+* **.NET 10.0 (net10.0)**: Phiên bản runtime mới nhất của Microsoft, tối ưu hóa tốc độ thực thi, tiết kiệm bộ nhớ RAM và hỗ trợ các tính năng ngôn ngữ C# mới nhất.
+* **ASP.NET Core Web API**: Framework hiệu năng cao dùng để xây dựng API RESTful. Tích hợp sẵn cơ chế **Dependency Injection (DI)** mặc định, cấu trúc **Middleware Pipeline** lọc request và cơ chế bảo mật xác thực tiên tiến.
+
+### 1.2. Tầng Cơ sở dữ liệu & ORM (Database & Data Access)
+* **Microsoft SQL Server**: Hệ quản trị cơ sở dữ liệu quan hệ (RDBMS) mạnh mẽ, đảm bảo tính toàn vẹn dữ liệu và hỗ trợ tốt các giao dịch phức tạp (ACID transactions).
+* **Entity Framework Core 10.0.9 (EF Core)**: ORM (Object-Relational Mapper) hiện đại hỗ trợ:
+  * **Code-First Approach**: Thiết kế database xuất phát từ Code C#.
+  * **EF Core Migrations (Microsoft.EntityFrameworkCore.Tools)**: Quản lý lịch sử và đồng bộ cấu trúc bảng tự động xuống SQL Server.
+  * **LINQ (Language Integrated Query)**: Truy vấn dữ liệu hướng đối tượng an toàn mã nguồn.
+
+### 1.3. Bảo mật & Xác thực (Security & Cryptography)
+* **BCrypt.Net-Next 4.2.0**: Thuật toán băm mật khẩu (Password Hashing) thích ứng an toàn nhất hiện nay. Sử dụng muối ngẫu nhiên (Salt) tự động để chống lại các cuộc tấn công Rainbow Table.
+* **Microsoft.AspNetCore.Authentication.JwtBearer 10.0.10**: Cơ chế xác thực phi trạng thái (Stateless Authentication) dựa trên token JWT.
+* **System.IdentityModel.Tokens.Jwt 8.19.2**: Thư viện dùng để khởi tạo, mã hóa và giải mã chữ ký số của Token JWT ở tầng API.
+
+### 1.4. Ánh xạ & Kiểm định dữ liệu (Data Mapping & Validation)
+* **AutoMapper 12.0.1 (kèm mở rộng DI)**: Thư viện ánh xạ tự động (Object-to-Object mapping) giữa thực thể database (Entity) và DTOs. Loại bỏ mã boilerplate thủ công dư thừa, giảm thiểu sai sót gán thiếu trường.
+* **FluentValidation 12.1.1 (kèm mở rộng DI)**: Framework hỗ trợ viết luật kiểm định đầu vào (Validation Rules) bằng cú pháp Fluent mạnh mẽ và tách biệt hoàn toàn khỏi Controller/Business logic.
+
+### 1.5. Tài liệu hóa API (Documentation)
+* **Microsoft.AspNetCore.OpenApi 10.0.8**: Tích hợp chuẩn OpenAPI để tự động sinh tài liệu mô tả đặc tả API, hỗ trợ kết nối với Swagger UI giúp lập trình viên Frontend hoặc Tester dễ dàng chạy thử API.
+
+---
+
+## 🗺️ 2. Kiến trúc Hệ thống (System Architecture)
+
+### Clean Architecture (Onion Architecture)
+Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguyên lý **Phụ thuộc một chiều hướng vào tâm** (Dependency Rule):
+
+```text
+ ┌────────────────────────────────────────────────────────┐
+ │                   FlashTicket.API                      │  Tầng ngoài cùng (Presentation Layer)
+ ├────────────────────────────────────────────────────────┤  Tiếp nhận HTTP request & trả response.
+ │             FlashTicket.Infrastructure                 │  Tầng hạ tầng (Infrastructure Layer)
+ ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography.
+ │              FlashTicket.Application                   │  Tầng nghiệp vụ ứng dụng (Application Layer)
+ ├────────────────────────────────────────────────────────┤  Use Cases, Repositories, DTOs.
+ │                FlashTicket.Domain                      │  Tầng lõi trung tâm (Domain Layer)
+ └────────────────────────────────────────────────────────┘  Domain Entities, Core Logic.
+```
+
+* **Tính độc lập của tầng Domain**: Không phụ thuộc vào bất kỳ thư viện ngoài nào (kể cả EF Core). Lớp lõi này chỉ chứa các Class C# thuần túy (`Plain Old CLR Objects - POCO`) định nghĩa cấu trúc dữ liệu thực thể của hệ thống.
+* **Separation of Concerns (Tách biệt mối quan tâm)**: Tầng API chỉ làm nhiệm vụ tiếp nhận HTTP request/response và định tuyến. Tầng Application chứa logic xử lý luồng (workflow). Tầng Infrastructure đảm nhận kết nối vật lý với Database SQL Server.
+
+---
+
+## 🛠️ 3. Các Mẫu Thiết Kế Core (Core Design Patterns)
+
+### 3.1. Repository Pattern (Generic & Dedicated Repositories)
+* **Ý nghĩa**: Tách biệt logic truy xuất dữ liệu (Data Access) ra khỏi logic nghiệp vụ (Business Logic).
+* **Triển khai**:
+  * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`) dùng chung cho toàn bộ các thực thể, tránh trùng lặp code SQL/EF Core.
+  * **Dedicated Repositories** (Ví dụ: `IEventRepository`, `ITicketRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như phân trang nâng cao, truy vấn kết hợp bảng liên quan).
+
+### 3.2. Unit of Work Pattern (UoW)
+* **Ý nghĩa**: Phối hợp hoạt động của nhiều Repositories để chạy trong **cùng một phiên làm việc** (Session).
+* **Triển khai**:
+  * `UnitOfWork` giữ một Instance duy nhất của `FlashTicketDbContext` và chia sẻ instance này cho toàn bộ các Repository con (`Events`, `Tickets`, `Users`, `Orders`).
+  * Đảm bảo tính nhất quán dữ liệu: Khi gọi `SaveChangesAsync()`, tất cả các thay đổi trên nhiều bảng khác nhau đều được đẩy xuống cơ sở dữ liệu đồng thời trong một kết nối duy nhất.
+
+### 3.3. Explicit Database Transactions (Giao dịch ACID tường minh)
+* **Ý nghĩa**: Đảm bảo tính **Nguyên tố (Atomicity)** của giao dịch. Hoặc toàn bộ các câu lệnh SQL chạy thành công và lưu xuống database (Commit), hoặc tất cả bị hủy bỏ và phục hồi lại trạng thái cũ (Rollback) nếu xảy ra bất cứ lỗi nào.
+* **Triển khai**:
+  * Tích hợp các hàm điều hướng `BeginTransactionAsync()`, `CommitTransactionAsync()`, và `RollbackTransactionAsync()` trực tiếp vào `UnitOfWork`.
+  * Áp dụng trực tiếp vào **Luồng Đặt vé (Order & Checkout Engine)**:
+    ```csharp
+    await _unitOfWork.BeginTransactionAsync(cancellationToken);
+    try
+    {
+        // 1. Kiểm tra tồn kho vé
+        // 2. Khấu trừ số lượng tồn kho vé
+        // 3. Tạo mới đơn hàng (Order) và các chi tiết đơn đặt vé (OrderDetail)
+        // 4. Lưu dữ liệu tạm
+        await _unitOfWork.CommitTransactionAsync(cancellationToken);
+    }
+    catch (Exception)
+    {
+        await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+        throw;
+    }
+    ```
+  * **Tối ưu hóa**: Toàn bộ quá trình giải phóng transaction được đặt trong khối `finally` / `Dispose()` để ngăn chặn rò rỉ kết nối (**Connection Leak / Pool Exhaustion**).
+
+### 3.4. Cơ chế Ánh xạ đối tượng & Phân tách DTOs (AutoMapper & DTO Mapping)
+* **Ý nghĩa**:
+  * Tách biệt cấu trúc bảng dữ liệu vật lý (Entities) khỏi giao ước dữ liệu trao đổi với Frontend (DTOs) để bảo vệ hệ thống khỏi các thay đổi cấu trúc DB và chống lỗ hổng bảo mật **Over-posting**.
+  * Loại bỏ hàng ngàn dòng code gán thuộc tính thủ công (`new Response { PropA = entity.PropA... }`) bằng cơ chế ánh xạ tự động dựa trên quy ước (Convention-based Mapping).
+* **Triển khai**:
+  * **Cấu hình Profiles tập trung**: Các quy tắc ánh xạ được khai báo trong các lớp kế thừa từ `Profile` của AutoMapper (Ví dụ: `EventMappingProfile`, `OrderMappingProfile`).
+  * **Xử lý ánh xạ thuộc tính phức tạp (Custom Mapping)**: Sử dụng cấu hình `.ForMember()` và `.MapFrom()` để xử lý các dữ liệu lồng nhau hoặc không trùng tên thuộc tính:
+    ```csharp
+    // Ánh xạ từ OrderDetail Entity sang OrderItemResponse DTO
+    CreateMap<OrderDetail, OrderItemResponse>()
+        .ForMember(dest => dest.TicketTypeId, opt => opt.MapFrom(src => src.TicketId))
+        // Lấy tên loại vé từ thực thể Ticket liên kết (Nested Navigation Property)
+        .ForMember(dest => dest.TicketTypeName, opt => opt.MapFrom(src => src.Ticket != null ? src.Ticket.TicketType : string.Empty));
+    ```
+  * **Đăng ký Tự động qua DI Container**: AutoMapper quét toàn bộ Assembly để tự động đăng ký các Profile thông qua dòng cấu hình tại `Program.cs`:
+    ```csharp
+    builder.Services.AddAutoMapper(typeof(IEventService).Assembly);
+    ```
+
+---
+
+## ⚡ 4. Các Giải Phách Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
+
+### 4.1. Phân trang dữ liệu trực tiếp dưới Database (Database Pagination)
+* **Ý nghĩa**: Khi danh sách dữ liệu quá lớn (hàng triệu bản ghi), việc lấy toàn bộ lên bộ nhớ RAM rồi phân trang (Client-side Pagination) sẽ làm quá tải hệ thống.
+* **Triển khai**:
+  * Sử dụng tiện ích mở rộng `ToPagedListAsync` sử dụng các lệnh `.Skip()` và `.Take()` của LINQ.
+  * EF Core sẽ biên dịch thành câu lệnh SQL sử dụng `OFFSET` và `FETCH NEXT` để chỉ lấy đúng số bản ghi của trang hiện tại (Ví dụ: 10 bản ghi/trang) trực tiếp từ database engine.
+
+### 4.2. Bộ lọc tìm kiếm động đa tiêu chí (Dynamic Filter Engine)
+* **Ý nghĩa**: Admin và khách hàng cần tìm kiếm theo nhiều tham số tùy ý (Search từ khóa, khoảng giá, khoảng thời gian, sắp xếp theo giá tăng/giảm...).
+* **Triển khai**:
+  * Triển khai Extension Method `BuildEventFilterQuery` trên đối tượng `IQueryable<Event>`.
+  * Xây dựng biểu thức điều kiện động (Dynamic Expression). Nếu tham số nào có giá trị thì EF Core mới chèn thêm điều kiện `WHERE` hoặc `ORDER BY` vào câu query trước khi thực thi dưới DB, tối ưu hóa tốc độ truy vấn SQL.
+
+### 4.3. Cơ chế Xóa mềm (Soft Delete) & Global Query Filter
+* **Ý nghĩa**: Không bao giờ thực hiện Hard Delete (`DELETE FROM`) với dữ liệu cốt lõi (như Event đã bán vé). Xóa vật lý sẽ phá vỡ toàn vẹn dữ liệu lịch sử tài chính và gây lỗi khóa ngoại.
+* **Triển khai**:
+  * Thêm cờ trạng thái `IsDeleted` vào thực thể.
+  * Cấu hình **EF Core Global Query Filter**:
+    ```csharp
+    modelBuilder.Entity<Event>().HasQueryFilter(e => !e.IsDeleted);
+    ```
+  * EF Core tự động chèn thêm điều kiện `WHERE IsDeleted = 0` vào tất cả các câu lệnh SELECT mà lập trình viên không cần viết thủ công. 
+  * Sử dụng `.IgnoreQueryFilters()` khi Admin cần xem lại dữ liệu đã xóa để khôi phục.
+
+### 4.4. Bảo mật dữ liệu & Bảo vệ Đơn hàng (Mass Assignment & Spoofing Protection)
+* **Tách biệt DTOs**: 
+  * Định nghĩa cấu trúc Input (`OrderItemRequest`, `CreateOrderRequest`) và Output (`OrderResponse`, `OrderItemResponse`) riêng biệt.
+  * Loại bỏ thuộc tính giá vé (`Price`) khỏi dữ liệu đầu vào. Toàn bộ tính toán giá tiền được xử lý bằng cách truy vấn giá từ Database trên Server nhằm tránh lỗ hổng sửa giá từ Client.
+* **JWT Claims Context**: Lấy UserId trực tiếp từ Token đã được ký số mã hóa ở Controller thay vì lấy từ dữ liệu Body Request gửi lên, triệt tiêu nguy cơ giả mạo ID đặt đơn hàng hộ.
+
+### 4.5. Kiểm soát xác thực dữ liệu tách biệt (FluentValidation)
+* Triển khai các lớp Validator kế thừa `AbstractValidator<T>` giúp kiểm định nghiêm ngặt kiểu dữ liệu, định dạng email, độ dài chuỗi và các ràng buộc logic đầu vào (Thời gian kết thúc phải lớn hơn thời gian bắt đầu).
+* Tách biệt hoàn toàn code kiểm định khỏi luồng xử lý chính trong Controller giúp mã nguồn sạch và dễ kiểm thử đơn vị (Unit Test).
+
+### 4.6. Xử lý lỗi tập trung (Global Exception Handling Middleware)
+* Thay vì bọc mọi luồng xử lý bằng khối `try-catch` lặp đi lặp lại ở Controller, dự án triển khai `ExceptionHandlingMiddleware` duy nhất trong HTTP Pipeline.
+* Bóc tách các custom exception nghiệp vụ (như `NotFoundException`, `BadRequestException`) để trả về HTTP Status phù hợp (404, 400) kèm cấu trúc JSON lỗi chuẩn hóa (`ErrorDetails`) cho Client, nâng cao trải nghiệm lập trình Frontend.

@@ -13,6 +13,7 @@ namespace FlashTicket.Infrastructure
         public DbSet<Event> Events { get; set; }
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<Order> Orders { get; set; }
+        public DbSet<OrderDetail> OrderDetails { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -68,28 +69,45 @@ namespace FlashTicket.Infrastructure
             });
 
             // 4. Cấu hình thực thể Order
-            modelBuilder.Entity<Order>(entity =>
-            {
-                entity.ToTable("Orders");
-                entity.HasKey(o => o.Id);
+modelBuilder.Entity<Order>(entity =>
+{
+    entity.ToTable("Orders");
+    entity.HasKey(o => o.Id);
 
-                entity.Property(o => o.Quantity).IsRequired();
-                entity.Property(o => o.TotalPrice).HasColumnType("decimal(18,2)").IsRequired();
-                entity.Property(o => o.Status).IsRequired().HasMaxLength(30);
-                entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+    // Không còn cấu hình cho Quantity và TicketId ở đây nữa
+    entity.Property(o => o.TotalPrice).HasColumnType("decimal(18,2)").IsRequired();
+    entity.Property(o => o.Status).IsRequired().HasMaxLength(30);
+    entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
 
-                // Cấu hình mối quan hệ Một - Nhiều: Một User có nhiều Order
-                entity.HasOne(o => o.User)
-                      .WithMany(u => u.Orders)
-                      .HasForeignKey(o => o.UserId)
-                      .OnDelete(DeleteBehavior.Restrict); // Không cho xóa User nếu đang có Order để tránh mất dữ liệu lịch sử
+    // Cấu hình mối quan hệ Một - Nhiều: Một User có nhiều Order
+    entity.HasOne(o => o.User)
+          .WithMany(u => u.Orders)
+          .HasForeignKey(o => o.UserId)
+          .OnDelete(DeleteBehavior.Restrict); // Không cho xóa User nếu đang có Order để bảo vệ lịch sử
+});
 
-                // Cấu hình mối quan hệ Một - Nhiều: Một Ticket có nhiều Order
-                entity.HasOne(o => o.Ticket)
-                      .WithMany(t => t.Orders)
-                      .HasForeignKey(o => o.TicketId)
-                      .OnDelete(DeleteBehavior.Restrict); // Tránh xóa nhầm Ticket khi đã có người đặt
-            });
+// 5. Cấu hình thực thể OrderDetail
+modelBuilder.Entity<OrderDetail>(entity =>
+{
+    entity.ToTable("OrderDetails");
+    entity.HasKey(od => od.Id);
+
+    entity.Property(od => od.Quantity).IsRequired();
+    entity.Property(od => od.Price).HasPrecision(18, 2).IsRequired(); // Giá snapshot tại thời điểm mua
+
+    // Cấu hình mối quan hệ Một - Nhiều: Một Order có nhiều OrderDetail
+    entity.HasOne(od => od.Order)
+          .WithMany(o => o.OrderDetails)
+          .HasForeignKey(od => od.OrderId)
+          .OnDelete(DeleteBehavior.Cascade); // Xóa Order sẽ tự động xóa các OrderDetail liên quan
+
+    // Cấu hình mối quan hệ Một - Nhiều: Một Ticket có thể xuất hiện trong nhiều OrderDetail
+    entity.HasOne(od => od.Ticket)
+          .WithMany(t => t.OrderDetails) // Nếu đã sửa Ticket.cs ở trên
+          .HasForeignKey(od => od.TicketId)
+          .OnDelete(DeleteBehavior.Restrict); // Tránh xóa nhầm loại vé khi đã có người đặt mua
+});
+            
         }
     }
 }

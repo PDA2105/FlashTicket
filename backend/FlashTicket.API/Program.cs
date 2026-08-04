@@ -34,6 +34,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 // Cấu hình Data Access Pattern
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+builder.Services.AddScoped<IOrderService, OrderService>();
 
 // Đăng ký Business Services
 builder.Services.AddScoped<IEventService, EventService>();
