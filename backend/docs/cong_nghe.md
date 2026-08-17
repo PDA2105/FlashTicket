@@ -111,6 +111,22 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
     builder.Services.AddAutoMapper(typeof(IEventService).Assembly);
     ```
 
+### 3.5. Xử lý Tranh chấp Dữ liệu & Chống bán quá số vé (Concurrency Control & Anti-Overbooking)
+* **Ý nghĩa**: Trong các sự kiện mở bán vé Flash Sale, hàng ngàn người dùng cùng bấm nút đặt vé tại cùng 1 thời điểm. Nếu không có cơ chế kiểm soát tranh chấp, hệ thống sẽ bị lỗi **Overbooking (Bán quá số vé thực tế)**.
+* **Triển khai**:
+  * **Optimistic Locking (Khóa lạc quan - RowVersion)**: 
+    * Bổ sung thuộc tính `RowVersion` (`byte[]`) trên thực thể `Ticket` và cấu hình Fluent API `entity.Property(t => t.RowVersion).IsRowVersion()`.
+    * EF Core tự động chèn `WHERE RowVersion = @OldVersion` khi `SaveChangesAsync()`. Nếu có xung đột, EF Core ném ra `DbUpdateConcurrencyException` để tầng Application bắt lỗi và phục hồi dữ liệu.
+  * **Pessimistic Locking (Khóa bi quan - SQL Query Hints)**:
+    * Phương án chủ đạo cho luồng Checkout của FlashTicket. Viết phương thức `GetByIdWithLockAsync` trong `TicketRepository` với cú pháp SQL Server hint:
+      ```csharp
+      _dbSet.FromSqlInterpolated($"SELECT * FROM Tickets WITH (UPDLOCK, ROWLOCK) WHERE Id = {id}")
+      ```
+    * Giúp khóa bản ghi dòng vé ngay từ bước `SELECT`, ép các request tranh chấp phía sau phải xếp hàng (Wait State) ở mức Database, đảm bảo tính đúng đắn 100% cho số lượng tồn kho `AvailableQuantity`.
+  * **Resource Lock Ordering (Phòng chống Deadlock)**:
+    * Luôn sắp xếp danh sách các loại vé trong đơn hàng theo thứ tự `TicketTypeId` tăng dần (`request.Items.OrderBy(i => i.TicketTypeId)`) trước khi xin cấp Lock.
+    * Đảm bảo thứ tự lấy khóa luôn thống nhất trên mọi request, triệt tiêu hoàn toàn nguy cơ **Deadlock (Khóa tĩnh)** khi mua đồng thời nhiều loại vé.
+
 ---
 
 ## ⚡ 4. Các Giải Phách Tối Ưu Hóa & Bảo Mật (Optimizations & Security)

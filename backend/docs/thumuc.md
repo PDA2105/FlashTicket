@@ -8,68 +8,70 @@ Dự án **FlashTicket** được thiết kế theo **Clean Architecture (Onion 
 
 ```text
 backend/
-├── docs/                                  # Thư mục lưu trữ tài liệu hướng dẫn học tập theo từng buổi
+├── docs/                                  # Thư mục lưu trữ tài liệu hướng dẫn học tập và kiến trúc
 │   ├── Buoi_4_Exception_Handling.md
 │   ├── Buoi_5_Authentication_JWT.md
 │   ├── Buoi_6_Authorization_FluentValidation.md
 │   ├── Buoi_7_Core_Domain_Event_Ticket.md
 │   ├── Buoi_8_Complete_Events_Management.md
 │   ├── Buoi_9_Order_Checkout_Transactions.md
-│   └── thumuc.md                          # Tài liệu cấu trúc thư mục (File này)
+│   ├── Buoi_10_Race_Condition_Concurrency_Control.md # Giáo trình xử lý Concurrency & chống Overbooking
+│   ├── cong_nghe.md  # Báo cáo Kiến trúc Công nghệ & Các Phương pháp Tối ưu hóa
+│   └── thumuc.md     # Tài liệu cấu trúc thư mục
 │
-├── FlashTicket.Domain/                    # TẦNG DOMAIN: Tầng cốt lõi nhất, chứa thực thể nghiệp vụ của hệ thống
-│   ├── Entities/                          # Thực thể Database (User, Event, Ticket, Order, OrderDetail...)
+├── FlashTicket.Domain/      # TẦNG DOMAIN: Tầng cốt lõi nhất, chứa thực thể nghiệp vụ của hệ thống
+│   ├── Entities/            # Thực thể Database 
 │   │   ├── Event.cs
-│   │   ├── Ticket.cs
+│   │   ├── Ticket.cs                      
 │   │   ├── User.cs
 │   │   ├── Order.cs
 │   │   └── OrderDetail.cs
 │   └── FlashTicket.Domain.csproj
 │
-├── FlashTicket.Application/               # TẦNG APPLICATION: Chứa logic nghiệp vụ ứng dụng và các Interfaces định nghĩa
-│   ├── DTOs/                              # Các đối tượng vận chuyển dữ liệu (Data Transfer Objects)
-│   │   ├── Events/                        # Nhóm DTOs liên quan đến nghiệp vụ Event & Ticket
+├── FlashTicket.Application/     # TẦNG APPLICATION: Chứa logic nghiệp vụ ứng dụng và các Interfaces định nghĩa
+│   ├── DTOs/                    # Các đối tượng vận chuyển dữ liệu
+│   │   ├── Events/           # Nhóm DTOs liên quan đến nghiệp vụ Event & Ticket
 │   │   │   ├── CreateEventRequest.cs
 │   │   │   ├── CreateTicketInEventRequest.cs
 │   │   │   ├── EventResponse.cs
 │   │   │   ├── EventSummaryResponse.cs
 │   │   │   ├── TicketResponse.cs
 │   │   │   └── EventQueryParameters.cs
-│   │   ├── Orders/                        # Nhóm DTOs liên quan đến nghiệp vụ Đặt vé & Checkout
+│   │   ├── Orders/        # Nhóm DTOs liên quan đến nghiệp vụ Đặt vé & Checkout
 │   │   │   ├── OrderItemRequest.cs
 │   │   │   ├── CreateOrderRequest.cs
 │   │   │   ├── OrderItemResponse.cs
 │   │   │   └── OrderResponse.cs
 │   │   ├── AuthDtos.cs
 │   │   ├── TicketDtos.cs
-│   │   └── PagedResult.cs                 # Lớp generic chứa dữ liệu phân trang dùng chung
-│   ├── Validators/                        # Bộ quy tắc kiểm tra dữ liệu đầu vào (FluentValidation)
+│   │   └── PagedResult.cs      # Lớp generic chứa dữ liệu phân trang dùng chung
+│   ├── Validators/     # Bộ quy tắc kiểm tra dữ liệu đầu vào
 │   │   ├── RegisterRequestValidator.cs
 │   │   ├── CreateEventRequestValidator.cs
 │   │   └── CreateTicketRequestValidator.cs
-│   ├── Repositories/                      # Khai báo các Interface truy vấn (IUnitOfWork, IGenericRepository, IOrderRepository, IUserRepository, ITicketRepository, IEventRepository)
-│   ├── Services/                          # Chứa interfaces và lớp triển khai nghiệp vụ cụ thể (Use Cases)
+│   ├── Repositories/        # Khai báo các Interface truy vấn 
+│   ├── Services/    # Chứa interfaces và lớp triển khai nghiệp vụ cụ thể
 │   │   ├── IEventService.cs
 │   │   ├── EventService.cs
 │   │   ├── IOrderService.cs
-│   │   └── OrderService.cs
-│   ├── Mapping/                           # Cấu hình ánh xạ dữ liệu (AutoMapper Profiles)
+│   │   └── OrderService.cs                
+│   ├── Mapping/        # Cấu hình ánh xạ dữ liệu 
 │   │   ├── EventMappingProfile.cs
 │   │   └── OrderMappingProfile.cs
-│   ├── Security/                          # Khai báo các Interface bảo mật (IPasswordHasher, IJwtTokenGenerator)
-│   ├── Exceptions/                        # Định nghĩa Custom Exceptions & cấu trúc lỗi chuẩn hóa (ErrorDetails)
+│   ├── Security/       # Khai báo các Interface bảo mật 
+│   ├── Exceptions/     # Định nghĩa Custom Exceptions & cấu trúc lỗi chuẩn hóa 
 │   └── FlashTicket.Application.csproj
 │
-├── FlashTicket.Infrastructure/            # TẦNG INFRASTRUCTURE: Hiện thực hóa các interface, kết nối DB & thư viện ngoài
-│   ├── Repositories/                      # Triển khai chi tiết truy vấn DB (UnitOfWork, GenericRepository, UserRepository, TicketRepository, EventRepository, OrderRepository)
-│   ├── Extensions/                        # Tiện ích mở rộng hạ tầng (QueryableExtensions phân trang DB)
+├── FlashTicket.Infrastructure/     # TẦNG INFRASTRUCTURE: Hiện thực hóa các interface, kết nối DB & thư viện ngoài
+│   ├── Repositories/     # Triển khai chi tiết truy vấn DB 
+│   ├── Extensions/       # Tiện ích mở rộng hạ tầng 
 │   │   └── QueryableExtensions.cs
-│   ├── Security/                          # Triển khai thuật toán băm mật khẩu BCrypt, sinh JWT Token
-│   ├── Migrations/                        # File sinh tự động từ EF Core để đồng bộ cấu trúc bảng xuống SQL Server
-│   ├── FlashTicketDbContext.cs            # EF Core Database Context cấu hình kết nối DB
+│   ├── Security/       # Triển khai thuật toán băm mật khẩu BCrypt, sinh JWT Token
+│   ├── Migrations/       # File sinh tự động từ EF Core 
+│   ├── FlashTicketDbContext.cs  # EF Core DbContext 
 │   └── FlashTicket.Infrastructure.csproj
 │
-└── FlashTicket.API/                       # TẦNG API: Cổng giao tiếp ngoài (Presentation Layer), nhận request & trả response
+└── FlashTicket.API/   # TẦNG API: Cổng giao tiếp ngoài, nhận request & trả response
     ├── Controllers/                       # Nơi định nghĩa các endpoints RESTful API tiếp nhận HTTP Request
     │   ├── AuthController.cs
     │   ├── EventController.cs

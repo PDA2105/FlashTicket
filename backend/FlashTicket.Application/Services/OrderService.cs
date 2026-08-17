@@ -3,6 +3,7 @@ using FlashTicket.Application.DTOs.Orders;
 using FlashTicket.Application.Exceptions;
 using FlashTicket.Application.Repositories;
 using FlashTicket.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,6 +30,9 @@ public class OrderService : IOrderService
             throw new BadRequestException("Đơn hàng phải chứa ít nhất 1 mặt hàng.");
         }
 
+        // Sắp xếp các item theo TicketTypeId tăng dần để ngăn ngừa Deadlock khi khóa tài nguyên
+        var sortedItems = request.Items.OrderBy(i => i.TicketTypeId).ToList();
+
         // Bắt đầu Explicit Database Transaction qua Unit of Work
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
@@ -44,21 +48,21 @@ public class OrderService : IOrderService
                 CreatedAt = DateTime.UtcNow
             };
 
-            foreach (var item in request.Items)
+            foreach (var item in sortedItems)
             {
                 if (item.Quantity <= 0)
                 {
                     throw new BadRequestException("Số lượng đặt mua phải lớn hơn 0.");
                 }
 
-                // 1. Fetch dữ liệu thực tế từ DB để lấy Giá và Tồn kho (Không tin client!)
-                var ticket = await _unitOfWork.Tickets.GetByIdAsync(item.TicketTypeId, cancellationToken);
+                // 1. Fetch dữ liệu thực tế từ DB và áp dụng Pessimistic Lock (UPDLOCK, ROWLOCK)
+                var ticket = await _unitOfWork.Tickets.GetByIdWithLockAsync(item.TicketTypeId, cancellationToken);
                 if (ticket == null)
                 {
                     throw new NotFoundException("TicketType", item.TicketTypeId);
                 }
 
-                // 2. Kiểm tra số lượng tồn kho (AvailableQuantity)
+                // 2. Kiểm tra số lượng tồn kho (AvailableQuantity) sau khi đã sở hữu Lock
                 if (ticket.AvailableQuantity < item.Quantity)
                 {
                     throw new BadRequestException($"Loại vé '{ticket.TicketType}' không đủ số lượng tồn kho. Hiện còn: {ticket.AvailableQuantity} vé.");
@@ -97,9 +101,15 @@ public class OrderService : IOrderService
             var response = _mapper.Map<OrderResponse>(order);
             return response;
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Bắt ngoại lệ xung đột Optimistic Concurrency nếu có request khác can thiệp trước khi commit
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw new BadRequestException("Vé đang có người khác thao tác thanh toán hoặc đã hết số lượng. Vui lòng thử lại!");
+        }
         catch (Exception)
         {
-            // Bất kỳ lỗi gì xảy ra, lập tức Rollback toàn bộ
+            // Bất kỳ lỗi gì khác xảy ra, lập tức Rollback toàn bộ
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw; // Re-throw Exception để Middleware bắt và bóc tách lỗi
         }

@@ -60,6 +60,7 @@ namespace FlashTicket.Infrastructure
                 entity.Property(t => t.Price).HasColumnType("decimal(18,2)").IsRequired();
                 entity.Property(t => t.TotalQuantity).IsRequired();
                 entity.Property(t => t.AvailableQuantity).IsRequired();
+                entity.Property(t => t.RowVersion).IsRowVersion();
 
                 // Cấu hình mối quan hệ Một - Nhiều: Một Event có nhiều Ticket
                 entity.HasOne(t => t.Event)
@@ -69,44 +70,44 @@ namespace FlashTicket.Infrastructure
             });
 
             // 4. Cấu hình thực thể Order
-modelBuilder.Entity<Order>(entity =>
-{
-    entity.ToTable("Orders");
-    entity.HasKey(o => o.Id);
+            modelBuilder.Entity<Order>(entity =>
+            {
+                entity.ToTable("Orders");
+                entity.HasKey(o => o.Id);
 
-    // Không còn cấu hình cho Quantity và TicketId ở đây nữa
-    entity.Property(o => o.TotalPrice).HasColumnType("decimal(18,2)").IsRequired();
-    entity.Property(o => o.Status).IsRequired().HasMaxLength(30);
-    entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                // Không còn cấu hình cho Quantity và TicketId ở đây nữa
+                entity.Property(o => o.TotalPrice).HasColumnType("decimal(18,2)").IsRequired();
+                entity.Property(o => o.Status).IsRequired().HasMaxLength(30);
+                entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
 
-    // Cấu hình mối quan hệ Một - Nhiều: Một User có nhiều Order
-    entity.HasOne(o => o.User)
-          .WithMany(u => u.Orders)
-          .HasForeignKey(o => o.UserId)
-          .OnDelete(DeleteBehavior.Restrict); // Không cho xóa User nếu đang có Order để bảo vệ lịch sử
-});
+                // Cấu hình mối quan hệ Một - Nhiều: Một User có nhiều Order
+                entity.HasOne(o => o.User)
+                    .WithMany(u => u.Orders)
+                    .HasForeignKey(o => o.UserId)
+                    .OnDelete(DeleteBehavior.Restrict); // Không cho xóa User nếu đang có Order để bảo vệ lịch sử
+            });
 
-// 5. Cấu hình thực thể OrderDetail
-modelBuilder.Entity<OrderDetail>(entity =>
-{
-    entity.ToTable("OrderDetails");
-    entity.HasKey(od => od.Id);
+            // 5. Cấu hình thực thể OrderDetail
+            modelBuilder.Entity<OrderDetail>(entity =>
+            {
+                entity.ToTable("OrderDetails");
+                entity.HasKey(od => od.Id);
 
-    entity.Property(od => od.Quantity).IsRequired();
-    entity.Property(od => od.Price).HasPrecision(18, 2).IsRequired(); // Giá snapshot tại thời điểm mua
+                entity.Property(od => od.Quantity).IsRequired();
+                entity.Property(od => od.Price).HasPrecision(18, 2).IsRequired(); // Giá snapshot tại thời điểm mua
 
-    // Cấu hình mối quan hệ Một - Nhiều: Một Order có nhiều OrderDetail
-    entity.HasOne(od => od.Order)
-          .WithMany(o => o.OrderDetails)
-          .HasForeignKey(od => od.OrderId)
-          .OnDelete(DeleteBehavior.Cascade); // Xóa Order sẽ tự động xóa các OrderDetail liên quan
+                // Cấu hình mối quan hệ Một - Nhiều: Một Order có nhiều OrderDetail
+                entity.HasOne(od => od.Order)
+                    .WithMany(o => o.OrderDetails)
+                    .HasForeignKey(od => od.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade); // Xóa Order sẽ tự động xóa các OrderDetail liên quan
 
-    // Cấu hình mối quan hệ Một - Nhiều: Một Ticket có thể xuất hiện trong nhiều OrderDetail
-    entity.HasOne(od => od.Ticket)
-          .WithMany(t => t.OrderDetails) // Nếu đã sửa Ticket.cs ở trên
-          .HasForeignKey(od => od.TicketId)
-          .OnDelete(DeleteBehavior.Restrict); // Tránh xóa nhầm loại vé khi đã có người đặt mua
-});
+                // Cấu hình mối quan hệ Một - Nhiều: Một Ticket có thể xuất hiện trong nhiều OrderDetail
+                entity.HasOne(od => od.Ticket)
+                    .WithMany(t => t.OrderDetails) // Nếu đã sửa Ticket.cs ở trên
+                    .HasForeignKey(od => od.TicketId)
+                    .OnDelete(DeleteBehavior.Restrict); // Tránh xóa nhầm loại vé khi đã có người đặt mua
+            });
             
         }
     }

@@ -11,6 +11,7 @@ namespace FlashTicket.Domain.Entities
         public decimal Price { get; set; }
         public int TotalQuantity { get; set; }
         public int AvailableQuantity { get; set; } // Trường chí mạng để check/trừ vé
+        public byte[] RowVersion { get; set; } = null!;
 
         // Navigation Properties
         public virtual Event Event { get; set; } = null!;
