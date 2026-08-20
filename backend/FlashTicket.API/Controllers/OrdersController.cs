@@ -10,7 +10,7 @@ using FlashTicket.Application.Services;
 namespace FlashTicket.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/orders")]
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orderService;
@@ -21,6 +21,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost]
+    [HttpPost("checkout")]
     [Authorize(Roles = "Customer")] // Chỉ tài khoản Customer mới có quyền đặt vé
     public async Task<IActionResult> CreateOrder(
         [FromBody] CreateOrderRequest request,
@@ -39,6 +40,6 @@ public class OrdersController : ControllerBase
         var result = await _orderService.CreateOrderAsync(userId, request, cancellationToken);
 
         // 3. Trả về thông tin đơn hàng đã tạo thành công
-        return CreatedAtAction(null, new { Message = "Đặt vé thành công!", Data = result });
+        return CreatedAtAction(nameof(CreateOrder), new { id = result.OrderId }, result);
     }
 }

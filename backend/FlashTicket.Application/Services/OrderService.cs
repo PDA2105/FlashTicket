@@ -38,6 +38,14 @@ public class OrderService : IOrderService
 
         try
         {
+            // Kiểm tra sự tồn tại của User
+            var users = await _unitOfWork.Users.FindAsync(u => u.Id == userId, cancellationToken);
+            var user = users.FirstOrDefault();
+            if (user == null)
+            {
+                throw new NotFoundException("User", userId);
+            }
+
             decimal totalOrderPrice = 0;
             var orderDetails = new List<OrderDetail>();
             var order = new Order
@@ -78,8 +86,9 @@ public class OrderService : IOrderService
                     Id = Guid.NewGuid(),
                     OrderId = order.Id,
                     TicketId = ticket.Id,
+                    Price = ticket.Price, // Lấy giá từ DB
                     Quantity = item.Quantity,
-                    Price = ticket.Price // Lấy giá từ DB
+                    Ticket = ticket
                 };
 
                 // Cộng dồn tổng giá trị đơn hàng
@@ -99,6 +108,7 @@ public class OrderService : IOrderService
 
             // Mapper trả về Response
             var response = _mapper.Map<OrderResponse>(order);
+            response.UserName = user.Name;
             return response;
         }
         catch (DbUpdateConcurrencyException)

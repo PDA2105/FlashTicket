@@ -2,11 +2,13 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using FlashTicket.Application.Repositories;
 using FlashTicket.Domain.Entities;
 using FlashTicket.Application.DTOs;
 using FlashTicket.Application.DTOs.Events;
+using FlashTicket.Application.Common.Extensions;
 using FlashTicket.Infrastructure.Extensions;
 
 namespace FlashTicket.Infrastructure.Repositories;
@@ -37,5 +39,23 @@ public class EventRepository : GenericRepository<Event>, IEventRepository
 
         // Phân trang và thực thi truy vấn
         return await query.ToPagedListAsync(parameters.PageIndex, parameters.PageSize, cancellationToken);
+    }
+
+    public async Task<PagedResult<EventSummaryResponse>> GetEventsPagedProjectedAsync(
+        EventQueryParameters parameters, 
+        IConfigurationProvider configuration, 
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbSet.AsNoTracking().AsQueryable();
+
+        // Áp dụng bộ lọc động và sắp xếp từ Extension Method
+        query = query.BuildEventFilterQuery(parameters);
+
+        // EF Core Projection (.ProjectTo) trực tiếp trên IQueryable trước khi phân trang
+        return await query.ToPagedListProjectedAsync<Event, EventSummaryResponse>(
+            configuration, 
+            parameters.PageIndex, 
+            parameters.PageSize, 
+            cancellationToken);
     }
 }

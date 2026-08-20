@@ -1,25 +1,28 @@
 using AutoMapper;
-using FlashTicket.Domain.Entities;
 using FlashTicket.Application.DTOs.Events;
+using FlashTicket.Domain.Entities;
 
-namespace FlashTicket.Application.Mapping;
+namespace FlashTicket.Application.Common.Mappings;
 
 public class EventMappingProfile : Profile
 {
     public EventMappingProfile()
     {
-        // Map từ Request DTOs sang Entities (dành cho Create)
+        // Map từ Request DTOs sang Entities (dành cho Create & Update)
         CreateMap<CreateEventRequest, Event>()
             .ForMember(dest => dest.Tickets, opt => opt.MapFrom(src => src.Tickets));
-            
-        CreateMap<CreateTicketInEventRequest, Ticket>();
+
+        CreateMap<CreateTicketInEventRequest, Ticket>()
+            .ForMember(dest => dest.AvailableQuantity, opt => opt.MapFrom(src => src.TotalQuantity));
+
+        CreateMap<UpdateEventRequest, Event>();
 
         // Map từ Entities sang Response DTOs
         CreateMap<Event, EventResponse>()
             .ForMember(dest => dest.Tickets, opt => opt.MapFrom(src => src.Tickets));
-            
+
         CreateMap<Event, EventSummaryResponse>();
-        
+
         CreateMap<Ticket, TicketResponse>();
     }
 }

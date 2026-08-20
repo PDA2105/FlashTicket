@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AutoMapper;
@@ -126,18 +127,10 @@ public class EventService : IEventService
 
     public async Task<PagedResult<EventSummaryResponse>> GetEventsAsync(EventQueryParameters parameters, CancellationToken cancellationToken = default)
     {
-        // Truy vấn phân trang & lọc dữ liệu dưới Database ở tầng Repository
-        var pagedEvents = await _unitOfWork.Events.GetEventsPagedAsync(parameters, cancellationToken);
-
-        // Chuyển đổi danh sách kết quả sang DTO rút gọn
-        var itemsMapped = _mapper.Map<List<EventSummaryResponse>>(pagedEvents.Items);
-
-        return new PagedResult<EventSummaryResponse>
-        {
-            Items = itemsMapped,
-            PageIndex = pagedEvents.PageIndex,
-            PageSize = pagedEvents.PageSize,
-            TotalCount = pagedEvents.TotalCount
-        };
+        // Sử dụng EF Core Projection (.ProjectTo) trực tiếp dưới Database
+        return await _unitOfWork.Events.GetEventsPagedProjectedAsync(
+            parameters, 
+            _mapper.ConfigurationProvider, 
+            cancellationToken);
     }
 }

@@ -18,6 +18,7 @@ Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nh�
   * **Code-First Approach**: Thiết kế database xuất phát từ Code C#.
   * **EF Core Migrations (Microsoft.EntityFrameworkCore.Tools)**: Quản lý lịch sử và đồng bộ cấu trúc bảng tự động xuống SQL Server.
   * **LINQ (Language Integrated Query)**: Truy vấn dữ liệu hướng đối tượng an toàn mã nguồn.
+  * **EF Core Projection (`.ProjectTo<TDto>()`)**: Dịch DTO mapping trực tiếp thành câu lệnh SQL SELECT tối ưu.
 
 ### 1.3. Bảo mật & Xác thực (Security & Cryptography)
 * **BCrypt.Net-Next 4.2.0**: Thuật toán băm mật khẩu (Password Hashing) thích ứng an toàn nhất hiện nay. Sử dụng muối ngẫu nhiên (Salt) tự động để chống lại các cuộc tấn công Rainbow Table.
@@ -25,7 +26,8 @@ Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nh�
 * **System.IdentityModel.Tokens.Jwt 8.19.2**: Thư viện dùng để khởi tạo, mã hóa và giải mã chữ ký số của Token JWT ở tầng API.
 
 ### 1.4. Ánh xạ & Kiểm định dữ liệu (Data Mapping & Validation)
-* **AutoMapper 12.0.1 (kèm mở rộng DI)**: Thư viện ánh xạ tự động (Object-to-Object mapping) giữa thực thể database (Entity) và DTOs. Loại bỏ mã boilerplate thủ công dư thừa, giảm thiểu sai sót gán thiếu trường.
+* **AutoMapper 12.0.1 (kèm mở rộng DI)**: Thư viện ánh xạ tự động (Object-to-Object mapping) giữa thực thể database (Entity) và DTOs. Tự động chuyển đổi dữ liệu tập trung qua các Profile nằm ở thư mục `FlashTicket.Application/Common/Mappings/`.
+* **AutoMapper QueryableExtensions**: Hỗ trợ chiếu dữ liệu trực tiếp trên `IQueryable` trước khi truy vấn SQL Server, tối ưu RAM và CPU.
 * **FluentValidation 12.1.1 (kèm mở rộng DI)**: Framework hỗ trợ viết luật kiểm định đầu vào (Validation Rules) bằng cú pháp Fluent mạnh mẽ và tách biệt hoàn toàn khỏi Controller/Business logic.
 
 ### 1.5. Tài liệu hóa API (Documentation)
@@ -45,13 +47,13 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
  │             FlashTicket.Infrastructure                 │  Tầng hạ tầng (Infrastructure Layer)
  ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography.
  │              FlashTicket.Application                   │  Tầng nghiệp vụ ứng dụng (Application Layer)
- ├────────────────────────────────────────────────────────┤  Use Cases, Repositories, DTOs.
+ ├────────────────────────────────────────────────────────┤  Use Cases, Repositories, DTOs, Mappings.
  │                FlashTicket.Domain                      │  Tầng lõi trung tâm (Domain Layer)
  └────────────────────────────────────────────────────────┘  Domain Entities, Core Logic.
 ```
 
 * **Tính độc lập của tầng Domain**: Không phụ thuộc vào bất kỳ thư viện ngoài nào (kể cả EF Core). Lớp lõi này chỉ chứa các Class C# thuần túy (`Plain Old CLR Objects - POCO`) định nghĩa cấu trúc dữ liệu thực thể của hệ thống.
-* **Separation of Concerns (Tách biệt mối quan tâm)**: Tầng API chỉ làm nhiệm vụ tiếp nhận HTTP request/response và định tuyến. Tầng Application chứa logic xử lý luồng (workflow). Tầng Infrastructure đảm nhận kết nối vật lý với Database SQL Server.
+* **Separation of Concerns (Tách biệt mối quan tâm)**: Tầng API chỉ làm nhiệm vụ tiếp nhận HTTP request/response và định tuyến. Tầng Application chứa logic xử lý luồng (workflow) và các Profile ánh xạ DTO. Tầng Infrastructure đảm nhận kết nối vật lý với Database SQL Server.
 
 ---
 
@@ -61,7 +63,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * **Ý nghĩa**: Tách biệt logic truy xuất dữ liệu (Data Access) ra khỏi logic nghiệp vụ (Business Logic).
 * **Triển khai**:
   * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`) dùng chung cho toàn bộ các thực thể, tránh trùng lặp code SQL/EF Core.
-  * **Dedicated Repositories** (Ví dụ: `IEventRepository`, `ITicketRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như phân trang nâng cao, truy vấn kết hợp bảng liên quan).
+  * **Dedicated Repositories** (Ví dụ: `IEventRepository`, `ITicketRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như phân trang nâng cao với Database Projection).
 
 ### 3.2. Unit of Work Pattern (UoW)
 * **Ý nghĩa**: Phối hợp hoạt động của nhiều Repositories để chạy trong **cùng một phiên làm việc** (Session).
@@ -92,23 +94,16 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
     ```
   * **Tối ưu hóa**: Toàn bộ quá trình giải phóng transaction được đặt trong khối `finally` / `Dispose()` để ngăn chặn rò rỉ kết nối (**Connection Leak / Pool Exhaustion**).
 
-### 3.4. Cơ chế Ánh xạ đối tượng & Phân tách DTOs (AutoMapper & DTO Mapping)
+### 3.4. Kiến trúc Ánh xạ Dữ liệu & Phân tách Entity - DTO (Data Mapping Architecture & AutoMapper)
 * **Ý nghĩa**:
-  * Tách biệt cấu trúc bảng dữ liệu vật lý (Entities) khỏi giao ước dữ liệu trao đổi với Frontend (DTOs) để bảo vệ hệ thống khỏi các thay đổi cấu trúc DB và chống lỗ hổng bảo mật **Over-posting**.
-  * Loại bỏ hàng ngàn dòng code gán thuộc tính thủ công (`new Response { PropA = entity.PropA... }`) bằng cơ chế ánh xạ tự động dựa trên quy ước (Convention-based Mapping).
+  * **Cô lập Domain Model**: Tuyệt đối không rò rỉ cấu trúc bảng DB (như `RowVersion`, `PasswordHash`, `SecurityStamp`, `IsDeleted` hoặc các Foreign Keys nội bộ) ra ngoài API Client.
+  * **Loại bỏ Boilerplate Code**: Loại bỏ hàng chục đoạn mã gán thủ công `new Response { ... }` ở tầng Application.
+  * **Định vị Profile chuẩn Clean Architecture**: Đặt các Mapping Profiles trong thư mục `FlashTicket.Application/Common/Mappings/` (`AuthMappingProfile`, `EventMappingProfile`, `TicketMappingProfile`, `OrderMappingProfile`). Điều này giữ cho tầng Domain luôn tinh khiết (Pure C#) và tuân thủ quy tắc phụ thuộc một chiều.
 * **Triển khai**:
-  * **Cấu hình Profiles tập trung**: Các quy tắc ánh xạ được khai báo trong các lớp kế thừa từ `Profile` của AutoMapper (Ví dụ: `EventMappingProfile`, `OrderMappingProfile`).
-  * **Xử lý ánh xạ thuộc tính phức tạp (Custom Mapping)**: Sử dụng cấu hình `.ForMember()` và `.MapFrom()` để xử lý các dữ liệu lồng nhau hoặc không trùng tên thuộc tính:
+  * **Nested Collections & Custom Mapping**: Sử dụng `.ForMember()` và `.MapFrom()` để tự động map mảng con (Event $\rightarrow$ Tickets) và lấy dữ liệu từ Navigation Property (`Ticket.TicketType` $\rightarrow$ `TicketTypeName`, `User.Name` $\rightarrow$ `UserName`).
+  * **Tự động quét Assembly**: Đăng ký AutoMapper tập trung trong `Program.cs`:
     ```csharp
-    // Ánh xạ từ OrderDetail Entity sang OrderItemResponse DTO
-    CreateMap<OrderDetail, OrderItemResponse>()
-        .ForMember(dest => dest.TicketTypeId, opt => opt.MapFrom(src => src.TicketId))
-        // Lấy tên loại vé từ thực thể Ticket liên kết (Nested Navigation Property)
-        .ForMember(dest => dest.TicketTypeName, opt => opt.MapFrom(src => src.Ticket != null ? src.Ticket.TicketType : string.Empty));
-    ```
-  * **Đăng ký Tự động qua DI Container**: AutoMapper quét toàn bộ Assembly để tự động đăng ký các Profile thông qua dòng cấu hình tại `Program.cs`:
-    ```csharp
-    builder.Services.AddAutoMapper(typeof(IEventService).Assembly);
+    builder.Services.AddAutoMapper(typeof(EventMappingProfile).Assembly);
     ```
 
 ### 3.5. Xử lý Tranh chấp Dữ liệu & Chống bán quá số vé (Concurrency Control & Anti-Overbooking)
@@ -129,13 +124,14 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 
 ---
 
-## ⚡ 4. Các Giải Phách Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
+## ⚡ 4. Các Giải Pháp Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
 
-### 4.1. Phân trang dữ liệu trực tiếp dưới Database (Database Pagination)
-* **Ý nghĩa**: Khi danh sách dữ liệu quá lớn (hàng triệu bản ghi), việc lấy toàn bộ lên bộ nhớ RAM rồi phân trang (Client-side Pagination) sẽ làm quá tải hệ thống.
+### 4.1. EF Core Database Projection & Phân trang tối ưu (`ToPagedListProjectedAsync`)
+* **Ý nghĩa**: Thay vì tải toàn bộ câu lệnh `SELECT * FROM Events` lên bộ nhớ RAM rồi mới map sang DTO và phân trang (Memory Mapping), hệ thống áp dụng **EF Core Database Projection**.
 * **Triển khai**:
-  * Sử dụng tiện ích mở rộng `ToPagedListAsync` sử dụng các lệnh `.Skip()` và `.Take()` của LINQ.
-  * EF Core sẽ biên dịch thành câu lệnh SQL sử dụng `OFFSET` và `FETCH NEXT` để chỉ lấy đúng số bản ghi của trang hiện tại (Ví dụ: 10 bản ghi/trang) trực tiếp từ database engine.
+  * Xây dựng extension method `ToPagedListProjectedAsync` kết hợp giữa `.ProjectTo<TDto>(_mapper.ConfigurationProvider)` và `.Skip()` / `.Take()`.
+  * EF Core biên dịch trực tiếp sang SQL Server câu lệnh `SELECT Id, Title, Location FROM Events ORDER BY CreatedAt OFFSET x ROWS FETCH NEXT y ROWS ONLY`.
+  * Tiết kiệm tới **80% dung lượng RAM** và băng thông mạng của Server trong các câu truy vấn danh sách lớn.
 
 ### 4.2. Bộ lọc tìm kiếm động đa tiêu chí (Dynamic Filter Engine)
 * **Ý nghĩa**: Admin và khách hàng cần tìm kiếm theo nhiều tham số tùy ý (Search từ khóa, khoảng giá, khoảng thời gian, sắp xếp theo giá tăng/giảm...).

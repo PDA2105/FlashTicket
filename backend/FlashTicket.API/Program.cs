@@ -11,6 +11,7 @@ using FlashTicket.Infrastructure.Security;
 using FluentValidation; 
 using FlashTicket.Application.Validators;
 using FlashTicket.Application.Services;
+using FlashTicket.Application.Common.Mappings;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,8 +26,8 @@ builder.Services.AddControllers();
 builder.Services.AddDbContext<FlashTicketDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Cấu hình AutoMapper
-builder.Services.AddAutoMapper(typeof(IEventService).Assembly);
+// Cấu hình AutoMapper tự động quét Profiles từ Assembly của tầng Application
+builder.Services.AddAutoMapper(typeof(EventMappingProfile).Assembly);
 
 // Cấu hình TimeProvider (hỗ trợ test thời gian hệ thống)
 builder.Services.AddSingleton(TimeProvider.System);

@@ -1,8 +1,8 @@
 using AutoMapper;
-using FlashTicket.Domain.Entities;
 using FlashTicket.Application.DTOs.Orders;
+using FlashTicket.Domain.Entities;
 
-namespace FlashTicket.Application.Mapping;
+namespace FlashTicket.Application.Common.Mappings;
 
 public class OrderMappingProfile : Profile
 {
@@ -11,6 +11,7 @@ public class OrderMappingProfile : Profile
         // Map từ Order Entity sang OrderResponse DTO
         CreateMap<Order, OrderResponse>()
             .ForMember(dest => dest.OrderId, opt => opt.MapFrom(src => src.Id))
+            .ForMember(dest => dest.UserName, opt => opt.MapFrom(src => src.User != null ? src.User.Name : string.Empty))
             .ForMember(dest => dest.Details, opt => opt.MapFrom(src => src.OrderDetails));
 
         // Map từ OrderDetail Entity sang OrderItemResponse DTO
