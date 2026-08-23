@@ -69,6 +69,16 @@ public class ExceptionHandlingMiddleware
                 message = badRequestEx.Message;
                 break;
 
+            case ForbiddenException forbiddenEx:
+                statusCode = (int)HttpStatusCode.Forbidden;      // 403
+                message = forbiddenEx.Message;
+                break;
+
+            case InvalidOperationException invalidOpEx:
+                statusCode = (int)HttpStatusCode.BadRequest;     // 400
+                message = invalidOpEx.Message;
+                break;
+
             default:
                 // Lỗi hệ thống không xác định → 500
                 // KHÔNG lộ message gốc ra ngoài Production

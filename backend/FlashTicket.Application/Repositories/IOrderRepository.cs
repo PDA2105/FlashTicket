@@ -8,4 +8,5 @@ namespace FlashTicket.Application.Repositories;
 public interface IOrderRepository : IGenericRepository<Order>
 {
     Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Order?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default);
 }

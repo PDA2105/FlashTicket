@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FlashTicket.Application.Repositories;
 using FlashTicket.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlashTicket.Infrastructure.Repositories;
 
@@ -15,5 +16,15 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
     public async Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _dbSet.FindAsync(new object[] { id }, cancellationToken);
+    }
+
+    public async Task<Order?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .Include(o => o.User)
+            .Include(o => o.OrderDetails)
+                .ThenInclude(od => od.Ticket)
+                    .ThenInclude(t => t.Event)
+            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
     }
 }

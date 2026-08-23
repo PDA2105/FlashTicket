@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FlashTicket.Application.Repositories;
 using FlashTicket.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace FlashTicket.Infrastructure.Repositories;
 
@@ -16,5 +17,9 @@ public class UserRepository : GenericRepository<User>, IUserRepository
     {
         return await _dbSet.FindAsync(new object[] { id }, cancellationToken);
     }
-}
 
+    public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+    }
+}

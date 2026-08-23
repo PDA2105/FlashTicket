@@ -1,6 +1,7 @@
 using AutoMapper;
 using FlashTicket.Application.DTOs;
 using FlashTicket.Application.DTOs.Events;
+using FlashTicket.Application.DTOs.Tickets;
 using FlashTicket.Domain.Entities;
 
 namespace FlashTicket.Application.Common.Mappings;
@@ -14,5 +15,11 @@ public class TicketMappingProfile : Profile
 
         CreateMap<CreateTicketRequest, Ticket>()
             .ForMember(dest => dest.AvailableQuantity, opt => opt.MapFrom(src => src.TotalQuantity));
+
+        CreateMap<TicketItem, TicketItemResponse>()
+            .ForMember(dest => dest.OwnerId, opt => opt.MapFrom(src => src.UserId))
+            .ForMember(dest => dest.OwnerName, opt => opt.MapFrom(src => src.User != null ? src.User.Name : string.Empty))
+            .ForMember(dest => dest.TicketTypeName, opt => opt.MapFrom(src => src.Ticket != null ? src.Ticket.TicketType : string.Empty))
+            .ForMember(dest => dest.EventTitle, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.Title : string.Empty));
     }
 }

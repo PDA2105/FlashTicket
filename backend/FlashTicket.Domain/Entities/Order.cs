@@ -1,17 +1,44 @@
 using System;
+using System.Collections.Generic;
 
-namespace FlashTicket.Domain.Entities
+namespace FlashTicket.Domain.Entities;
+
+public class Order
 {
-    public class Order
-    {
-        public Guid Id { get; set; }
-        public Guid UserId { get; set; }   // Khóa ngoại hướng về User
-        public decimal TotalPrice { get; set; }
-        public string Status { get; set; } = "Pending"; // Pending, Paid, Cancelled
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }   // Khóa ngoại hướng về User
+    public decimal TotalPrice { get; set; }
+    public string Status { get; private set; } = OrderStatus.Pending; // Pending, Paid, Cancelled, Expired
+    public string? CancelReason { get; private set; }
+    public DateTime? CancelledAt { get; private set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // Navigation Properties
-        public virtual User User { get; set; } = null!;
-        public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
+    // Navigation Properties
+    public virtual User User { get; set; } = null!;
+    public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
+
+    /// <summary>
+    /// Domain Method: Chuyển trạng thái đơn hàng sang Cancelled
+    /// </summary>
+    public void Cancel(string reason)
+    {
+        if (Status == OrderStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Đơn hàng này đã được hủy trước đó.");
+        }
+
+        if (Status == OrderStatus.Expired)
+        {
+            throw new InvalidOperationException("Không thể hủy đơn hàng đã quá hạn thanh toán.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new InvalidOperationException("Vui lòng cung cấp lý do hủy đơn hàng.");
+        }
+
+        Status = OrderStatus.Cancelled;
+        CancelReason = reason;
+        CancelledAt = DateTime.UtcNow;
     }
 }

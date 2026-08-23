@@ -52,7 +52,6 @@ public class OrderService : IOrderService
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
-                Status = "Pending",
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -94,6 +93,13 @@ public class OrderService : IOrderService
                 // Cộng dồn tổng giá trị đơn hàng
                 totalOrderPrice += detail.Price * detail.Quantity;
                 orderDetails.Add(detail);
+
+                // 5. Tự động sinh ra N chiếc vé cá thể (TicketItem) mang mã QR riêng biệt cho từng vé
+                for (int i = 0; i < item.Quantity; i++)
+                {
+                    var ticketItem = new TicketItem(order.Id, ticket.Id, userId);
+                    await _unitOfWork.TicketItems.AddAsync(ticketItem, cancellationToken);
+                }
             }
 
             // 5. Gán tổng tiền và danh sách chi tiết vào Order
@@ -122,6 +128,83 @@ public class OrderService : IOrderService
             // Bất kỳ lỗi gì khác xảy ra, lập tức Rollback toàn bộ
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw; // Re-throw Exception để Middleware bắt và bóc tách lỗi
+        }
+    }
+
+    public async Task<OrderResponse> CancelOrderAsync(
+        Guid orderId, 
+        Guid userId, 
+        bool isAdmin, 
+        CancelOrderRequest request, 
+        CancellationToken cancellationToken = default)
+    {
+        // 1. Lấy thông tin Order kèm OrderDetails, Ticket và Event từ Database
+        var order = await _unitOfWork.Orders.GetByIdWithDetailsAsync(orderId, cancellationToken);
+        if (order == null)
+        {
+            throw new NotFoundException("Order", orderId);
+        }
+
+        // 2. Kiểm tra quyền sở hữu (Customer chỉ hủy được đơn của mình; Admin hủy được mọi đơn)
+        if (!isAdmin && order.UserId != userId)
+        {
+            throw new ForbiddenException("Bạn không có quyền hủy đơn hàng của người dùng khác.");
+        }
+
+        // 3. Kiểm tra quy tắc Cut-off 3 Ngày (72 giờ) trước thời điểm diễn ra sự kiện
+        var eventItem = order.OrderDetails.FirstOrDefault()?.Ticket?.Event;
+        if (eventItem != null)
+        {
+            var deadlineToCancel = eventItem.StartTime.AddDays(-3);
+            if (DateTime.UtcNow >= deadlineToCancel)
+            {
+                throw new BadRequestException(
+                    $"Chỉ cho phép hủy đơn hàng trước thời điểm diễn ra sự kiện ít nhất 3 ngày (trước {deadlineToCancel:dd/MM/yyyy HH:mm} UTC).");
+            }
+        }
+
+        // 4. Mở Explicit Database Transaction qua Unit of Work
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            // 5. Duyệt qua từng OrderDetail, sắp xếp TicketId tăng dần để chống Deadlock
+            var sortedDetails = order.OrderDetails.OrderBy(d => d.TicketId).ToList();
+
+            foreach (var detail in sortedDetails)
+            {
+                // Gọi Repository lấy dòng Ticket kèm theo SQL Query Hint: WITH (UPDLOCK, ROWLOCK)
+                var ticket = await _unitOfWork.Tickets.GetByIdWithLockAsync(detail.TicketId, cancellationToken);
+                if (ticket == null)
+                {
+                    throw new NotFoundException("TicketType", detail.TicketId);
+                }
+
+                // Cập nhật khôi phục tồn kho vé (Symmetry with Checkout)
+                ticket.AvailableQuantity += detail.Quantity;
+                _unitOfWork.Tickets.Update(ticket);
+            }
+
+            // 6. Chuyển trạng thái Order trong Domain Entity qua phương thức nghiệp vụ .Cancel(reason)
+            order.Cancel(request.Reason);
+
+            // 7. Lưu thay đổi và Commit Transaction
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+            // 8. Trả về Response DTO
+            var response = _mapper.Map<OrderResponse>(order);
+            if (order.User != null)
+            {
+                response.UserName = order.User.Name;
+            }
+            return response;
+        }
+        catch (Exception)
+        {
+            // Bất kỳ lỗi gì xảy ra, lập tức Rollback Transaction
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
         }
     }
 }

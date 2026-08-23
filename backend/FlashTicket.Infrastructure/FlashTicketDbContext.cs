@@ -14,6 +14,8 @@ namespace FlashTicket.Infrastructure
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderDetail> OrderDetails { get; set; }
+        public DbSet<TicketItem> TicketItems { get; set; }
+        public DbSet<TicketTransferHistory> TicketTransferHistories { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -75,7 +77,6 @@ namespace FlashTicket.Infrastructure
                 entity.ToTable("Orders");
                 entity.HasKey(o => o.Id);
 
-                // Không còn cấu hình cho Quantity và TicketId ở đây nữa
                 entity.Property(o => o.TotalPrice).HasColumnType("decimal(18,2)").IsRequired();
                 entity.Property(o => o.Status).IsRequired().HasMaxLength(30);
                 entity.Property(o => o.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
@@ -96,19 +97,71 @@ namespace FlashTicket.Infrastructure
                 entity.Property(od => od.Quantity).IsRequired();
                 entity.Property(od => od.Price).HasPrecision(18, 2).IsRequired(); // Giá snapshot tại thời điểm mua
 
-                // Cấu hình mối quan hệ Một - Nhiều: Một Order có nhiều OrderDetail
                 entity.HasOne(od => od.Order)
                     .WithMany(o => o.OrderDetails)
                     .HasForeignKey(od => od.OrderId)
-                    .OnDelete(DeleteBehavior.Cascade); // Xóa Order sẽ tự động xóa các OrderDetail liên quan
+                    .OnDelete(DeleteBehavior.Cascade);
 
-                // Cấu hình mối quan hệ Một - Nhiều: Một Ticket có thể xuất hiện trong nhiều OrderDetail
                 entity.HasOne(od => od.Ticket)
-                    .WithMany(t => t.OrderDetails) // Nếu đã sửa Ticket.cs ở trên
+                    .WithMany(t => t.OrderDetails)
                     .HasForeignKey(od => od.TicketId)
-                    .OnDelete(DeleteBehavior.Restrict); // Tránh xóa nhầm loại vé khi đã có người đặt mua
+                    .OnDelete(DeleteBehavior.Restrict);
             });
-            
+
+            // 6. Cấu hình thực thể TicketItem
+            modelBuilder.Entity<TicketItem>(entity =>
+            {
+                entity.ToTable("TicketItems");
+                entity.HasKey(ti => ti.Id);
+
+                entity.Property(ti => ti.QrCodeToken).IsRequired().HasMaxLength(100);
+                entity.Property(ti => ti.TransferCount).IsRequired();
+                entity.Property(ti => ti.MaxAllowedTransfers).IsRequired();
+                entity.Property(ti => ti.IsUsed).IsRequired();
+                entity.Property(ti => ti.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+
+                entity.HasOne(ti => ti.Order)
+                    .WithMany()
+                    .HasForeignKey(ti => ti.OrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(ti => ti.Ticket)
+                    .WithMany()
+                    .HasForeignKey(ti => ti.TicketId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(ti => ti.User)
+                    .WithMany()
+                    .HasForeignKey(ti => ti.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 7. Cấu hình thực thể TicketTransferHistory
+            modelBuilder.Entity<TicketTransferHistory>(entity =>
+            {
+                entity.ToTable("TicketTransferHistories");
+                entity.HasKey(th => th.Id);
+
+                entity.Property(th => th.OldQrCodeToken).IsRequired().HasMaxLength(100);
+                entity.Property(th => th.NewQrCodeToken).IsRequired().HasMaxLength(100);
+                entity.Property(th => th.TransferredAt).HasDefaultValueSql("GETUTCDATE()");
+
+                entity.HasOne(th => th.TicketItem)
+                    .WithMany()
+                    .HasForeignKey(th => th.TicketItemId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(th => th.FromUser)
+                    .WithMany()
+                    .HasForeignKey(th => th.FromUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(th => th.ToUser)
+                    .WithMany()
+                    .HasForeignKey(th => th.ToUserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
         }
     }
 }

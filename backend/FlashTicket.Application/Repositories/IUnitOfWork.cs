@@ -6,9 +6,6 @@ namespace FlashTicket.Application.Repositories;
 
 /// <summary>
 /// Unit of Work — điều phối toàn bộ giao dịch với Database.
-///
-/// Một UnitOfWork = một "phiên làm việc" với DB trong một request.
-/// Tất cả Repository bên trong dùng chung một DbContext.
 /// </summary>
 public interface IUnitOfWork : IDisposable
 {
@@ -16,6 +13,8 @@ public interface IUnitOfWork : IDisposable
     ITicketRepository Tickets { get; }
     IUserRepository Users { get; }
     IOrderRepository Orders { get; }
+    ITicketItemRepository TicketItems { get; }
+    ITicketTransferHistoryRepository TicketTransferHistories { get; }
 
     // Quản lý Explicit Transactions
     Task BeginTransactionAsync(CancellationToken cancellationToken = default);

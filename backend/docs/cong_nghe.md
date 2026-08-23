@@ -16,7 +16,8 @@ Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nh�
 * **Microsoft SQL Server**: Hệ quản trị cơ sở dữ liệu quan hệ (RDBMS) mạnh mẽ, đảm bảo tính toàn vẹn dữ liệu và hỗ trợ tốt các giao dịch phức tạp (ACID transactions).
 * **Entity Framework Core 10.0.9 (EF Core)**: ORM (Object-Relational Mapper) hiện đại hỗ trợ:
   * **Code-First Approach**: Thiết kế database xuất phát từ Code C#.
-  * **EF Core Migrations (Microsoft.EntityFrameworkCore.Tools)**: Quản lý lịch sử và đồng bộ cấu trúc bảng tự động xuống SQL Server.
+  * **EF Core Migrations (Microsoft.EntityFrameworkCore.Tools)**: Quản lý lịch sử và đồng bộ cấu trúc bảng tự động xuống SQL Server (`AddOrderCancellationFields`, `AddTicketItemAndTransferHistory`).
+  * **IDesignTimeDbContextFactory**: Hỗ trợ EF Core CLI tự động tạo DbContext ở Design Time mà không bị lỗi Dependency Injection.
   * **LINQ (Language Integrated Query)**: Truy vấn dữ liệu hướng đối tượng an toàn mã nguồn.
   * **EF Core Projection (`.ProjectTo<TDto>()`)**: Dịch DTO mapping trực tiếp thành câu lệnh SQL SELECT tối ưu.
 
@@ -45,11 +46,11 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
  │                   FlashTicket.API                      │  Tầng ngoài cùng (Presentation Layer)
  ├────────────────────────────────────────────────────────┤  Tiếp nhận HTTP request & trả response.
  │             FlashTicket.Infrastructure                 │  Tầng hạ tầng (Infrastructure Layer)
- ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography.
+ ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography, DesignTime Factory.
  │              FlashTicket.Application                   │  Tầng nghiệp vụ ứng dụng (Application Layer)
  ├────────────────────────────────────────────────────────┤  Use Cases, Repositories, DTOs, Mappings.
  │                FlashTicket.Domain                      │  Tầng lõi trung tâm (Domain Layer)
- └────────────────────────────────────────────────────────┘  Domain Entities, Core Logic.
+ └────────────────────────────────────────────────────────┘  Domain Entities, Core Logic, Invariants.
 ```
 
 * **Tính độc lập của tầng Domain**: Không phụ thuộc vào bất kỳ thư viện ngoài nào (kể cả EF Core). Lớp lõi này chỉ chứa các Class C# thuần túy (`Plain Old CLR Objects - POCO`) định nghĩa cấu trúc dữ liệu thực thể của hệ thống.
@@ -62,104 +63,71 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 ### 3.1. Repository Pattern (Generic & Dedicated Repositories)
 * **Ý nghĩa**: Tách biệt logic truy xuất dữ liệu (Data Access) ra khỏi logic nghiệp vụ (Business Logic).
 * **Triển khai**:
-  * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`) dùng chung cho toàn bộ các thực thể, tránh trùng lặp code SQL/EF Core.
-  * **Dedicated Repositories** (Ví dụ: `IEventRepository`, `ITicketRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như phân trang nâng cao với Database Projection).
+  * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`) dùng chung cho toàn bộ các thực thể.
+  * **Dedicated Repositories**: (`IEventRepository`, `ITicketRepository`, `IOrderRepository`, `ITicketItemRepository`, `ITicketTransferHistoryRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như `GetByIdWithLockAsync`, `GetByIdWithDetailsAsync`, `GetByEmailAsync`).
 
 ### 3.2. Unit of Work Pattern (UoW)
 * **Ý nghĩa**: Phối hợp hoạt động của nhiều Repositories để chạy trong **cùng một phiên làm việc** (Session).
 * **Triển khai**:
-  * `UnitOfWork` giữ một Instance duy nhất của `FlashTicketDbContext` và chia sẻ instance này cho toàn bộ các Repository con (`Events`, `Tickets`, `Users`, `Orders`).
+  * `UnitOfWork` giữ một Instance duy nhất của `FlashTicketDbContext` và chia sẻ instance này cho toàn bộ các Repository con (`Events`, `Tickets`, `Users`, `Orders`, `TicketItems`, `TicketTransferHistories`).
   * Đảm bảo tính nhất quán dữ liệu: Khi gọi `SaveChangesAsync()`, tất cả các thay đổi trên nhiều bảng khác nhau đều được đẩy xuống cơ sở dữ liệu đồng thời trong một kết nối duy nhất.
 
 ### 3.3. Explicit Database Transactions (Giao dịch ACID tường minh)
 * **Ý nghĩa**: Đảm bảo tính **Nguyên tố (Atomicity)** của giao dịch. Hoặc toàn bộ các câu lệnh SQL chạy thành công và lưu xuống database (Commit), hoặc tất cả bị hủy bỏ và phục hồi lại trạng thái cũ (Rollback) nếu xảy ra bất cứ lỗi nào.
 * **Triển khai**:
   * Tích hợp các hàm điều hướng `BeginTransactionAsync()`, `CommitTransactionAsync()`, và `RollbackTransactionAsync()` trực tiếp vào `UnitOfWork`.
-  * Áp dụng trực tiếp vào **Luồng Đặt vé (Order & Checkout Engine)**:
-    ```csharp
-    await _unitOfWork.BeginTransactionAsync(cancellationToken);
-    try
-    {
-        // 1. Kiểm tra tồn kho vé
-        // 2. Khấu trừ số lượng tồn kho vé
-        // 3. Tạo mới đơn hàng (Order) và các chi tiết đơn đặt vé (OrderDetail)
-        // 4. Lưu dữ liệu tạm
-        await _unitOfWork.CommitTransactionAsync(cancellationToken);
-    }
-    catch (Exception)
-    {
-        await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-        throw;
-    }
-    ```
-  * **Tối ưu hóa**: Toàn bộ quá trình giải phóng transaction được đặt trong khối `finally` / `Dispose()` để ngăn chặn rò rỉ kết nối (**Connection Leak / Pool Exhaustion**).
+  * Áp dụng trực tiếp vào **Luồng Đặt vé (Checkout Engine)**, **Luồng Hủy đơn hoàn kho (Cancel Engine)**, và **Luồng Chuyển nhượng vé (Transfer Engine)**.
 
 ### 3.4. Kiến trúc Ánh xạ Dữ liệu & Phân tách Entity - DTO (Data Mapping Architecture & AutoMapper)
-* **Ý nghĩa**:
-  * **Cô lập Domain Model**: Tuyệt đối không rò rỉ cấu trúc bảng DB (như `RowVersion`, `PasswordHash`, `SecurityStamp`, `IsDeleted` hoặc các Foreign Keys nội bộ) ra ngoài API Client.
-  * **Loại bỏ Boilerplate Code**: Loại bỏ hàng chục đoạn mã gán thủ công `new Response { ... }` ở tầng Application.
-  * **Định vị Profile chuẩn Clean Architecture**: Đặt các Mapping Profiles trong thư mục `FlashTicket.Application/Common/Mappings/` (`AuthMappingProfile`, `EventMappingProfile`, `TicketMappingProfile`, `OrderMappingProfile`). Điều này giữ cho tầng Domain luôn tinh khiết (Pure C#) và tuân thủ quy tắc phụ thuộc một chiều.
-* **Triển khai**:
-  * **Nested Collections & Custom Mapping**: Sử dụng `.ForMember()` và `.MapFrom()` để tự động map mảng con (Event $\rightarrow$ Tickets) và lấy dữ liệu từ Navigation Property (`Ticket.TicketType` $\rightarrow$ `TicketTypeName`, `User.Name` $\rightarrow$ `UserName`).
-  * **Tự động quét Assembly**: Đăng ký AutoMapper tập trung trong `Program.cs`:
-    ```csharp
-    builder.Services.AddAutoMapper(typeof(EventMappingProfile).Assembly);
-    ```
+* **Ý nghĩa**: Cô lập Domain Model, loại bỏ Boilerplate Code và tự động ánh xạ dữ liệu qua các Mapping Profiles ở `FlashTicket.Application/Common/Mappings/` (`AuthMappingProfile`, `EventMappingProfile`, `TicketMappingProfile`, `OrderMappingProfile`).
 
 ### 3.5. Xử lý Tranh chấp Dữ liệu & Chống bán quá số vé (Concurrency Control & Anti-Overbooking)
-* **Ý nghĩa**: Trong các sự kiện mở bán vé Flash Sale, hàng ngàn người dùng cùng bấm nút đặt vé tại cùng 1 thời điểm. Nếu không có cơ chế kiểm soát tranh chấp, hệ thống sẽ bị lỗi **Overbooking (Bán quá số vé thực tế)**.
+* **Pessimistic Locking (Khóa bi quan - SQL Query Hints)**:
+  * Phương án chủ đạo cho cả chiều Mua vé và chiều Hủy vé của FlashTicket. Viết phương thức `GetByIdWithLockAsync` trong `TicketRepository` với cú pháp SQL Server hint `WITH (UPDLOCK, ROWLOCK)` giúp khóa bản ghi dòng vé ngay từ bước `SELECT`, ép các request tranh chấp phía sau phải xếp hàng.
+* **Resource Lock Ordering (Phòng chống Deadlock)**:
+  * Luôn sắp xếp danh sách các loại vé trong đơn hàng theo thứ tự `TicketId` tăng dần (`order.OrderDetails.OrderBy(d => d.TicketId)`) trước khi xin cấp Lock, triệt tiêu hoàn toàn nguy cơ **Deadlock (Khóa tĩnh)**.
+
+### 3.6. Vòng đời Hủy đơn & Quy tắc Cut-off 3 Ngày (Order Cancellation & 3-Day Cut-off Rule) [MỚI BUỔI 12]
+* **Ý nghĩa**: Bảo vệ tính đối xứng trong Inventory và ngăn đọng vé rác sát giờ diễn.
 * **Triển khai**:
-  * **Optimistic Locking (Khóa lạc quan - RowVersion)**: 
-    * Bổ sung thuộc tính `RowVersion` (`byte[]`) trên thực thể `Ticket` và cấu hình Fluent API `entity.Property(t => t.RowVersion).IsRowVersion()`.
-    * EF Core tự động chèn `WHERE RowVersion = @OldVersion` khi `SaveChangesAsync()`. Nếu có xung đột, EF Core ném ra `DbUpdateConcurrencyException` để tầng Application bắt lỗi và phục hồi dữ liệu.
-  * **Pessimistic Locking (Khóa bi quan - SQL Query Hints)**:
-    * Phương án chủ đạo cho luồng Checkout của FlashTicket. Viết phương thức `GetByIdWithLockAsync` trong `TicketRepository` với cú pháp SQL Server hint:
-      ```csharp
-      _dbSet.FromSqlInterpolated($"SELECT * FROM Tickets WITH (UPDLOCK, ROWLOCK) WHERE Id = {id}")
-      ```
-    * Giúp khóa bản ghi dòng vé ngay từ bước `SELECT`, ép các request tranh chấp phía sau phải xếp hàng (Wait State) ở mức Database, đảm bảo tính đúng đắn 100% cho số lượng tồn kho `AvailableQuantity`.
-  * **Resource Lock Ordering (Phòng chống Deadlock)**:
-    * Luôn sắp xếp danh sách các loại vé trong đơn hàng theo thứ tự `TicketTypeId` tăng dần (`request.Items.OrderBy(i => i.TicketTypeId)`) trước khi xin cấp Lock.
-    * Đảm bảo thứ tự lấy khóa luôn thống nhất trên mọi request, triệt tiêu hoàn toàn nguy cơ **Deadlock (Khóa tĩnh)** khi mua đồng thời nhiều loại vé.
+  * Domain Method `Order.Cancel(reason)` đóng gói kiểm tra trạng thái (không hủy đơn đã Cancelled hoặc Expired).
+  * Business Invariant: `Event.StartTime.AddDays(-3) > DateTime.UtcNow`. Bị chặn ném `BadRequestException` nếu người dùng cố tình hủy vé trong vòng 3 ngày (72 giờ) trước giờ diễn sự kiện.
+
+### 3.7. Engine Chuyển Nhượng Vé An Toàn & Chống Phe Vé (Ticket Transfer & Anti-Scalping Engine) [MỚI BUỔI 12]
+* **Ý nghĩa**: Loại bỏ hoàn toàn hành vi lừa đảo gửi ảnh chụp màn hình mã QR, cấp phép chuyển nhượng chính chủ sang Email người đi hộ.
+* **Revoke & Regenerate QR Code Pattern**:
+  * Khi chuyển nhượng, hệ thống lập tức **vô hiệu hóa mã QR cũ** và **sinh mã QR mới hoàn toàn** (`Guid.NewGuid().ToString()`) cho người nhận.
+* **Anti-Scalping Constraint**:
+  * Khống chế mỗi chiếc vé cá thể `TicketItem` chỉ được chuyển nhượng tối đa **1 hoặc 2 lần** (`TransferCount <= MaxAllowedTransfers = 2`). Ngăn phe vé găm hàng chuyển nhượng lòng vòng qua nhiều tài khoản để tăng giá vé.
+* **Audit Trail Logging**:
+  * Ghi nhật ký lịch sử chuyển nhượng đầy đủ trong thực thể `TicketTransferHistory` (`FromUserId`, `ToUserId`, `OldQrCodeToken`, `NewQrCodeToken`, `TransferredAt`).
+
+### 3.8. EF Core Design Time DbContext Factory Pattern (`IDesignTimeDbContextFactory<T>`) [MỚI BUỔI 12]
+* **Ý nghĩa**: Trong kiến trúc Clean Architecture đa project, các lệnh `dotnet ef migrations` / `database update` thường bị lỗi không tìm thấy `DbContextOptions` khi chạy từ terminal.
+* **Triển khai**:
+  * Xây dựng lớp `FlashTicketDbContextFactory` triển khai `IDesignTimeDbContextFactory<FlashTicketDbContext>` ở tầng Infrastructure. Công cụ EF Core CLI tự động phát hiện và khởi tạo `DbContext` chuẩn xác ở Design Time mà không cần gán thêm cờ `--startup-project`.
 
 ---
 
 ## ⚡ 4. Các Giải Pháp Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
 
 ### 4.1. EF Core Database Projection & Phân trang tối ưu (`ToPagedListProjectedAsync`)
-* **Ý nghĩa**: Thay vì tải toàn bộ câu lệnh `SELECT * FROM Events` lên bộ nhớ RAM rồi mới map sang DTO và phân trang (Memory Mapping), hệ thống áp dụng **EF Core Database Projection**.
-* **Triển khai**:
-  * Xây dựng extension method `ToPagedListProjectedAsync` kết hợp giữa `.ProjectTo<TDto>(_mapper.ConfigurationProvider)` và `.Skip()` / `.Take()`.
-  * EF Core biên dịch trực tiếp sang SQL Server câu lệnh `SELECT Id, Title, Location FROM Events ORDER BY CreatedAt OFFSET x ROWS FETCH NEXT y ROWS ONLY`.
-  * Tiết kiệm tới **80% dung lượng RAM** và băng thông mạng của Server trong các câu truy vấn danh sách lớn.
+* Áp dụng `ToPagedListProjectedAsync` chèn trực tiếp `SELECT Id, Title, Location` xuống SQL Server, tiết kiệm 80% RAM và CPU.
 
 ### 4.2. Bộ lọc tìm kiếm động đa tiêu chí (Dynamic Filter Engine)
-* **Ý nghĩa**: Admin và khách hàng cần tìm kiếm theo nhiều tham số tùy ý (Search từ khóa, khoảng giá, khoảng thời gian, sắp xếp theo giá tăng/giảm...).
-* **Triển khai**:
-  * Triển khai Extension Method `BuildEventFilterQuery` trên đối tượng `IQueryable<Event>`.
-  * Xây dựng biểu thức điều kiện động (Dynamic Expression). Nếu tham số nào có giá trị thì EF Core mới chèn thêm điều kiện `WHERE` hoặc `ORDER BY` vào câu query trước khi thực thi dưới DB, tối ưu hóa tốc độ truy vấn SQL.
+* Xây dựng biểu thức điều kiện động `BuildEventFilterQuery` lọc linh hoạt theo SearchTerm, FromDate, ToDate, SortBy.
 
 ### 4.3. Cơ chế Xóa mềm (Soft Delete) & Global Query Filter
-* **Ý nghĩa**: Không bao giờ thực hiện Hard Delete (`DELETE FROM`) với dữ liệu cốt lõi (như Event đã bán vé). Xóa vật lý sẽ phá vỡ toàn vẹn dữ liệu lịch sử tài chính và gây lỗi khóa ngoại.
-* **Triển khai**:
-  * Thêm cờ trạng thái `IsDeleted` vào thực thể.
-  * Cấu hình **EF Core Global Query Filter**:
-    ```csharp
-    modelBuilder.Entity<Event>().HasQueryFilter(e => !e.IsDeleted);
-    ```
-  * EF Core tự động chèn thêm điều kiện `WHERE IsDeleted = 0` vào tất cả các câu lệnh SELECT mà lập trình viên không cần viết thủ công. 
-  * Sử dụng `.IgnoreQueryFilters()` khi Admin cần xem lại dữ liệu đã xóa để khôi phục.
+* Cấu hình `modelBuilder.Entity<Event>().HasQueryFilter(e => !e.IsDeleted)` tự động thêm `WHERE IsDeleted = 0` vào mọi câu lệnh SELECT. Dùng `.IgnoreQueryFilters()` cho Admin khi tra cứu báo cáo tài chính.
 
-### 4.4. Bảo mật dữ liệu & Bảo vệ Đơn hàng (Mass Assignment & Spoofing Protection)
-* **Tách biệt DTOs**: 
-  * Định nghĩa cấu trúc Input (`OrderItemRequest`, `CreateOrderRequest`) và Output (`OrderResponse`, `OrderItemResponse`) riêng biệt.
-  * Loại bỏ thuộc tính giá vé (`Price`) khỏi dữ liệu đầu vào. Toàn bộ tính toán giá tiền được xử lý bằng cách truy vấn giá từ Database trên Server nhằm tránh lỗ hổng sửa giá từ Client.
-* **JWT Claims Context**: Lấy UserId trực tiếp từ Token đã được ký số mã hóa ở Controller thay vì lấy từ dữ liệu Body Request gửi lên, triệt tiêu nguy cơ giả mạo ID đặt đơn hàng hộ.
+### 4.4. Bảo mật dữ liệu & Phân quyền JWT Claims Context
+* Lấy `UserId` và `Role` trực tiếp từ `User.FindFirstValue(ClaimTypes.NameIdentifier)` và `User.IsInRole("Admin")` thay vì tin tưởng dữ liệu Client gửi lên Body.
+* Tự động kiểm tra quyền sở hữu đơn hàng / vé trong `OrderService` và `TicketService`. Ném `ForbiddenException` (HTTP 403) nếu cố tình can thiệp tài nguyên của người dùng khác.
 
-### 4.5. Kiểm soát xác thực dữ liệu tách biệt (FluentValidation)
-* Triển khai các lớp Validator kế thừa `AbstractValidator<T>` giúp kiểm định nghiêm ngặt kiểu dữ liệu, định dạng email, độ dài chuỗi và các ràng buộc logic đầu vào (Thời gian kết thúc phải lớn hơn thời gian bắt đầu).
-* Tách biệt hoàn toàn code kiểm định khỏi luồng xử lý chính trong Controller giúp mã nguồn sạch và dễ kiểm thử đơn vị (Unit Test).
-
-### 4.6. Xử lý lỗi tập trung (Global Exception Handling Middleware)
-* Thay vì bọc mọi luồng xử lý bằng khối `try-catch` lặp đi lặp lại ở Controller, dự án triển khai `ExceptionHandlingMiddleware` duy nhất trong HTTP Pipeline.
-* Bóc tách các custom exception nghiệp vụ (như `NotFoundException`, `BadRequestException`) để trả về HTTP Status phù hợp (404, 400) kèm cấu trúc JSON lỗi chuẩn hóa (`ErrorDetails`) cho Client, nâng cao trải nghiệm lập trình Frontend.
+### 4.5. Xử lý lỗi tập trung nâng cao (Global Exception Handling Middleware)
+* Middleware bóc tách và phân loại custom exceptions tự động:
+  * `ValidationException` $\rightarrow$ HTTP 400 Bad Request
+  * `BadRequestException` / `InvalidOperationException` $\rightarrow$ HTTP 400 Bad Request
+  * `NotFoundException` $\rightarrow$ HTTP 404 Not Found
+  * `ForbiddenException` $\rightarrow$ HTTP 403 Forbidden
+  * Lỗi không xác định $\rightarrow$ HTTP 500 Internal Server Error (che giấu StackTrace ở môi trường Production).

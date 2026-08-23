@@ -1,3 +1,6 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FlashTicket.Application.Repositories;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -5,23 +8,21 @@ namespace FlashTicket.Infrastructure.Repositories;
 
 public class UnitOfWork : IUnitOfWork
 {
-    // Một DbContext duy nhất cho toàn bộ UnitOfWork
     private readonly FlashTicketDbContext _context;
     private IDbContextTransaction? _currentTransaction;
 
-    // Lazy initialization — chỉ tạo Repository khi lần đầu được truy cập
     private IEventRepository? _events;
     private ITicketRepository? _tickets;
     private IUserRepository? _users;
     private IOrderRepository? _orders;
+    private ITicketItemRepository? _ticketItems;
+    private ITicketTransferHistoryRepository? _ticketTransferHistories;
 
     public UnitOfWork(FlashTicketDbContext context)
     {
         _context = context;
     }
 
-    // Truyền chính _context này vào tất cả Repository
-    // → Đảm bảo tất cả Repository thấy cùng một trạng thái ChangeTracker
     public IEventRepository Events
         => _events ??= new EventRepository(_context);
 
@@ -34,13 +35,19 @@ public class UnitOfWork : IUnitOfWork
     public IOrderRepository Orders
         => _orders ??= new OrderRepository(_context);
 
-public IDbContextTransaction? CurrentTransaction => _currentTransaction;
+    public ITicketItemRepository TicketItems
+        => _ticketItems ??= new TicketItemRepository(_context);
+
+    public ITicketTransferHistoryRepository TicketTransferHistories
+        => _ticketTransferHistories ??= new TicketTransferHistoryRepository(_context);
+
+    public IDbContextTransaction? CurrentTransaction => _currentTransaction;
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
     {
         if (_currentTransaction != null)
         {
-            return; // Đã có transaction đang chạy
+            return;
         }
         _currentTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
     }
