@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
+using FlashTicket.Application.Common.Extensions;
 using FlashTicket.Application.DTOs.Events;
 using FlashTicket.Domain.Entities;
 
@@ -7,6 +10,16 @@ namespace FlashTicket.Infrastructure.Extensions;
 
 public static class EventQueryExtensions
 {
+    private static readonly Dictionary<string, Expression<Func<Event, object>>> EventColumnMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        { "title", e => e.Title },
+        { "starttime", e => e.StartTime },
+        { "startdate", e => e.StartTime },
+        { "location", e => e.Location },
+        { "createdat", e => e.CreatedAt },
+        { "price", e => e.Tickets.Min(t => t.Price) }
+    };
+
     public static IQueryable<Event> BuildEventFilterQuery(
         this IQueryable<Event> query, 
         EventQueryParameters parameters)
@@ -31,7 +44,6 @@ public static class EventQueryExtensions
         }
 
         // 3. Lọc theo khoảng giá vé (MinPrice & MaxPrice)
-        // Tìm các sự kiện có ít nhất một loại vé thoả mãn khoảng giá
         if (parameters.MinPrice.HasValue)
         {
             query = query.Where(e => e.Tickets.Any(t => t.Price >= parameters.MinPrice.Value));
@@ -41,25 +53,12 @@ public static class EventQueryExtensions
             query = query.Where(e => e.Tickets.Any(t => t.Price <= parameters.MaxPrice.Value));
         }
 
-        // 4. Sắp xếp động (SortBy)
-        if (!string.IsNullOrWhiteSpace(parameters.SortBy))
-        {
-            query = parameters.SortBy.ToLower().Trim() switch
-            {
-                "createdat_desc" => query.OrderByDescending(e => e.CreatedAt),
-                "createdat_asc"  => query.OrderBy(e => e.CreatedAt),
-                "startdate_desc" => query.OrderByDescending(e => e.StartTime),
-                "startdate_asc"  => query.OrderBy(e => e.StartTime),
-                // Sắp xếp theo giá vé rẻ nhất của sự kiện
-                "price_asc"      => query.OrderBy(e => e.Tickets.Min(t => t.Price)),
-                "price_desc"     => query.OrderByDescending(e => e.Tickets.Min(t => t.Price)),
-                _                => query.OrderBy(e => e.StartTime) // Default
-            };
-        }
-        else
-        {
-            query = query.OrderBy(e => e.StartTime);
-        }
+        // 4. Sắp xếp động (SortBy) dùng ApplySorting với Whitelist Column Map an toàn
+        query = query.ApplySorting(
+            sortBy: parameters.SortBy,
+            columnMap: EventColumnMap,
+            defaultSort: e => e.StartTime,
+            defaultAscending: true);
 
         return query;
     }

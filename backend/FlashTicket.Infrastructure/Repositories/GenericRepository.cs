@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,13 +15,17 @@ namespace FlashTicket.Infrastructure.Repositories;
 public class GenericRepository<T> : IGenericRepository<T> where T : class
 {
     protected readonly FlashTicketDbContext _context;
-
     protected readonly DbSet<T> _dbSet;
 
     public GenericRepository(FlashTicketDbContext context)
     {
         _context = context;
         _dbSet = context.Set<T>();
+    }
+
+    public IQueryable<T> GetQueryable()
+    {
+        return _dbSet.AsNoTracking().AsQueryable();
     }
 
     public async Task<T?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
@@ -52,4 +57,4 @@ public class GenericRepository<T> : IGenericRepository<T> where T : class
     {
         _dbSet.Remove(entity);
     }
-}
+}

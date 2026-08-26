@@ -1,4 +1,7 @@
 using AutoMapper;
+using FlashTicket.Application.Common.Extensions;
+using FlashTicket.Application.Common.Models;
+using FlashTicket.Application.DTOs;
 using FlashTicket.Application.DTOs.Orders;
 using FlashTicket.Application.Exceptions;
 using FlashTicket.Application.Repositories;
@@ -7,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,6 +20,14 @@ public class OrderService : IOrderService
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+
+    // Whitelist Map an toàn cho Order Query
+    private static readonly Dictionary<string, Expression<Func<Order, object>>> OrderColumnMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        { "totalprice", o => o.TotalPrice },
+        { "status", o => o.Status },
+        { "createdat", o => o.CreatedAt }
+    };
 
     public OrderService(IUnitOfWork unitOfWork, IMapper mapper)
     {
@@ -206,5 +218,41 @@ public class OrderService : IOrderService
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
             throw;
         }
+    }
+
+    public async Task<PagedResult<OrderResponse>> GetMyOrdersAsync(
+        Guid userId,
+        PaginationParams paginationParams,
+        string? sortBy = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _unitOfWork.Orders.GetQueryable()
+            .Where(o => o.UserId == userId);
+
+        // 1. Áp dụng Dynamic Sorting với Fallback Deterministic Order (CreatedAt DESC)
+        query = query.ApplySorting(
+            sortBy: sortBy,
+            columnMap: OrderColumnMap,
+            defaultSort: o => o.CreatedAt,
+            defaultAscending: false);
+
+        // 2. Projection sang OrderResponse DTO
+        var projectedQuery = query.Select(o => new OrderResponse
+        {
+            OrderId = o.Id,
+            UserId = o.UserId,
+            UserName = o.User != null ? o.User.Name : string.Empty,
+            TotalPrice = o.TotalPrice,
+            Status = o.Status.ToString(),
+            CancelReason = o.CancelReason,
+            CancelledAt = o.CancelledAt,
+            CreatedAt = o.CreatedAt
+        });
+
+        // 3. Phân trang 100% tại SQL Server
+        return await projectedQuery.ToPagedListAsync(
+            paginationParams.PageIndex,
+            paginationParams.PageSize,
+            cancellationToken);
     }
 }

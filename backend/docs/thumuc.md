@@ -9,28 +9,34 @@ Dự án **FlashTicket** được thiết kế theo mô hình **Clean Architectu
 ```text
 backend/
 ├── docs/         # Tài liệu hướng dẫn, giáo trình buổi học & kiến trúc hệ thống
-│   ├── cong_nghe.md     # Báo cáo Kiến trúc Công nghệ & Các Mẫu thiết kế Tối ưu
-│   └── thumuc.md          # Tài liệu tổng quan Cấu trúc thư mục
+│   ├── lession/        # Giáo trình và lộ trình chi tiết từng buổi học (Buổi 1 -> 13)
+│   ├── cong_nghe.md    # Báo cáo Kiến trúc Công nghệ & Các Mẫu thiết kế Tối ưu
+│   └── thumuc.md       # Tài liệu tổng quan Cấu trúc thư mục
 │
 ├── FlashTicket.Domain/        # TẦNG DOMAIN: Lõi thực thể nghiệp vụ (Entities)
 │   └── Entities/     # Chứa các class POCO (User, Event, Ticket, Order, TicketItem...)
 │
 ├── FlashTicket.Application/  # TẦNG APPLICATION: Logic nghiệp vụ ứng dụng & Use Cases
-│   ├── Common/Mappings/     # Các Profile ánh xạ dữ liệu AutoMapper
-│   ├── DTOs/     # Đóng gói dữ liệu Request/Response (Events, Orders, Tickets...)
+│   ├── Common/
+│   │   ├── Extensions/  # QueryableExtensions.cs (ApplySorting & ToPagedListAsync)
+│   │   ├── Mappings/    # Các Profile ánh xạ dữ liệu AutoMapper
+│   │   └── Models/      # PaginationParams.cs (Clamp PageSize = 50)
+│   ├── DTOs/     # PagedResult.cs, DTOs Event, Order, Ticket...
 │   ├── Exceptions/    # Custom Exceptions (NotFoundException, ForbiddenException...)
-│   ├── Repositories/   # Các Interface truy vấn & IUnitOfWork
+│   ├── Repositories/   # Interfaces truy vấn (IGenericRepository, IOrderRepository...)
 │   └── Services/    # Xử lý Use Cases chính (OrderService, TicketService, EventService...)
 │
 ├── FlashTicket.Infrastructure/  # TẦNG INFRASTRUCTURE: Kết nối Database SQL Server & Thư viện ngoài
+│   ├── Extensions/    
+|   |   ├──EventQueryExtensions.cs (BuildEventFilterQuery với Whitelist)
 │   ├── Migrations/    # Lịch sử thay đổi cơ sở dữ liệu EF Core
-│   ├── Repositories/   # Triển khai truy vấn dữ liệu thực tế (UnitOfWork, OrderRepository...)
+│   ├── Repositories/   # Triển khai truy vấn dữ liệu thực tế (GenericRepository, OrderRepository...)
 │   ├── Security/     # Triển khai băm mật khẩu BCrypt & tạo Token JWT
 │   ├── FlashTicketDbContext.cs  # DbContext kết nối SQL Server
 │   └── FlashTicketDbContextFactory.cs # Design-time Factory hỗ trợ EF Core CLI
 │
-└── FlashTicket.API/     # TẦNG API: Tiếp nhận HTTP Request & trả về Response (Presentation)
-    ├── Controllers/     # RESTful API Endpoints (AuthController, OrdersController, TicketsController...)
+└── FlashTicket.API/     # TẦNG API: Tiếp nhận HTTP Request & trả về Response
+    ├── Controllers/     # RESTful API Endpoints (AuthController, EventController, OrdersController...)
     ├── Middlewares/     # Middleware Pipeline (ExceptionHandlingMiddleware)
     └── Program.cs     # File khởi chạy chính & Đăng ký DI Container
 ```
@@ -41,26 +47,30 @@ backend/
 
 ### 1. FlashTicket.Domain (Core Layer)
 * **Mục đích**: Chứa các quy tắc nghiệp vụ cốt lõi (Enterprise Business Rules).
-* **Thành phần mới**:
-  * `OrderStatus.cs`: Quản lý tập trung các trạng thái hợp lệ của đơn hàng.
-  * `TicketItem.cs`: Quản lý vòng đời của từng chiếc vé cá thể, sinh mã QR ngẫu nhiên và đóng gói logic `.TransferTo(newUserId)` khống chế số lần chuyển nhượng chống phe vé.
-  * `TicketTransferHistory.cs`: Lưu trữ thông tin vết chuyển nhượng vé (Audit Trail).
+* **Thành phần tiêu biểu**:
+  * `OrderStatus.cs`: Quản lý tập trung các trạng thái hợp lệ của đơn hàng (`Pending`, `Paid`, `Cancelled`, `Expired`).
+  * `TicketItem.cs`: Quản lý vòng đời từng chiếc vé cá thể, mã QR ngẫu nhiên và đóng gói logic `.TransferTo()` khống chế lượt chuyển nhượng chống phe vé.
+  * `TicketTransferHistory.cs`: Lưu vết nhật ký chuyển nhượng vé (Audit Trail).
 
 ### 2. FlashTicket.Application (Core Layer)
-* **Mục đích**: Chứa logic luồng công việc (Application Business Rules / Use Cases).
-* **Thành phần mới**:
-  * `Services/OrderService.cs`: Bổ sung `CancelOrderAsync` thẩm định quy tắc Cut-off 3 ngày, khóa bi quan bảng `Tickets` và khôi phục số lượng tồn kho `AvailableQuantity`.
-  * `Services/TicketService.cs`: Xử lý luồng chuyển nhượng vé an toàn, vô hiệu QR cũ, sinh QR mới và lưu nhật ký.
-  * `Exceptions/ForbiddenException.cs`: Ném ngoại lệ khi phát hiện hành vi trộm quyền hủy đơn hoặc trộm quyền chuyển nhượng vé của người khác.
+* **Mục đích**: Chứa logic luồng công việc (Application Business Rules / Use Cases), DTOs và Extensions tái sử dụng.
+* **Thành phần tiêu biểu**:
+  * `Common/Models/PaginationParams.cs`: Record nhận tham số phân trang chuẩn hóa, tự động clamp `PageSize` trong khoảng `[1, 50]` bằng `Math.Clamp` để chống tràn RAM Server.
+  * `Common/Extensions/QueryableExtensions.cs`: Chứa `ApplySorting<T>` (sắp xếp động đa tiêu chí qua Whitelist Map) và `ToPagedListAsync<T>` (phân trang 100% tại SQL Server).
+  * `DTOs/PagedResult.cs`: Nâng cấp Metadata phân trang bổ sung `HasPreviousPage` và `HasNextPage`.
+  * `Services/OrderService.cs`: Bổ sung `GetMyOrdersAsync` phân trang lịch sử đơn hàng của người dùng và `CancelOrderAsync` thẩm định quy tắc Cut-off 3 ngày.
+  * `Services/EventService.cs`: Tích hợp Dynamic Sorting & Phân trang cho danh sách sự kiện công khai.
 
 ### 3. FlashTicket.Infrastructure (Outer Layer)
-* **Mục đích**: Triển khai chi tiết phần cứng, kết nối cơ sở dữ liệu và tích hợp các thư viện bên thứ ba.
-* **Thành phần mới**:
-  * `FlashTicketDbContextFactory.cs`: Giúp các lệnh `dotnet ef database update` / `migrations` tự động chạy từ terminal ở bất kỳ thư mục nào mà không bị lỗi Dependency Injection.
-  * `TicketItemRepository.cs` & `TicketTransferHistoryRepository.cs`: Quản lý truy vấn cho các thực thể vé cá thể.
+* **Mục đích**: Triển khai chi tiết phần cứng, kết nối cơ sở dữ liệu EF Core và các extension truy vấn.
+* **Thành phần tiêu biểu**:
+  * `Repositories/GenericRepository.cs`: Bổ sung `GetQueryable()` cung cấp `_dbSet.AsNoTracking().AsQueryable()` hỗ trợ LINQ projection & paging ở tầng Application.
+  * `Extensions/EventQueryExtensions.cs`: Tích hợp `ApplySorting` với `EventColumnMap` Whitelist (`title`, `starttime`, `location`, `createdat`, `price`).
+  * `FlashTicketDbContextFactory.cs`: Hỗ trợ EF Core CLI tự động phát hiện DbContext khi migration mà không bị lỗi Dependency Injection.
 
 ### 4. FlashTicket.API (Entry Point Layer)
-* **Thành phần mới**:
-  * `OrdersController.cs`: Endpoint `POST /api/orders/{id}/cancel` hủy đơn hàng và hoàn kho.
+* **Mục đích**: Điểm giao tiếp HTTP RESTful với Frontend/Client.
+* **Thành phần tiêu biểu**:
+  * `OrdersController.cs`: Bổ sung endpoint `GET /api/orders/my-orders?pageIndex=1&pageSize=5&sortBy=totalPrice_desc,createdAt_asc` trả về lịch sử mua hàng phân trang.
+  * `EventController.cs`: Endpoint `GET /api/events` hỗ trợ lọc, sắp xếp động và phân trang công khai.
   * `TicketsController.cs`: Endpoint `POST /api/tickets/transfer` chuyển nhượng vé sang Email người đi hộ.
-  * `ExceptionHandlingMiddleware.cs`: Bổ sung bóc tách `ForbiddenException` trả về HTTP Status `403 Forbidden` chuẩn hóa.

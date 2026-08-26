@@ -20,6 +20,7 @@ Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nh�
   * **IDesignTimeDbContextFactory**: Hỗ trợ EF Core CLI tự động tạo DbContext ở Design Time mà không bị lỗi Dependency Injection.
   * **LINQ (Language Integrated Query)**: Truy vấn dữ liệu hướng đối tượng an toàn mã nguồn.
   * **EF Core Projection (`.ProjectTo<TDto>()`)**: Dịch DTO mapping trực tiếp thành câu lệnh SQL SELECT tối ưu.
+  * **EF Core Server-Side Pagination (`ORDER BY ... OFFSET ... FETCH NEXT`)**: Phân trang 100% tại SQL Server qua `Skip/Take` trên `IQueryable`.
 
 ### 1.3. Bảo mật & Xác thực (Security & Cryptography)
 * **BCrypt.Net-Next 4.2.0**: Thuật toán băm mật khẩu (Password Hashing) thích ứng an toàn nhất hiện nay. Sử dụng muối ngẫu nhiên (Salt) tự động để chống lại các cuộc tấn công Rainbow Table.
@@ -63,7 +64,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 ### 3.1. Repository Pattern (Generic & Dedicated Repositories)
 * **Ý nghĩa**: Tách biệt logic truy xuất dữ liệu (Data Access) ra khỏi logic nghiệp vụ (Business Logic).
 * **Triển khai**:
-  * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`) dùng chung cho toàn bộ các thực thể.
+  * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`, `GetQueryable`) dùng chung cho toàn bộ các thực thể.
   * **Dedicated Repositories**: (`IEventRepository`, `ITicketRepository`, `IOrderRepository`, `ITicketItemRepository`, `ITicketTransferHistoryRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như `GetByIdWithLockAsync`, `GetByIdWithDetailsAsync`, `GetByEmailAsync`).
 
 ### 3.2. Unit of Work Pattern (UoW)
@@ -87,35 +88,44 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * **Resource Lock Ordering (Phòng chống Deadlock)**:
   * Luôn sắp xếp danh sách các loại vé trong đơn hàng theo thứ tự `TicketId` tăng dần (`order.OrderDetails.OrderBy(d => d.TicketId)`) trước khi xin cấp Lock, triệt tiêu hoàn toàn nguy cơ **Deadlock (Khóa tĩnh)**.
 
-### 3.6. Vòng đời Hủy đơn & Quy tắc Cut-off 3 Ngày (Order Cancellation & 3-Day Cut-off Rule) [MỚI BUỔI 12]
+### 3.6. Vòng đời Hủy đơn & Quy tắc Cut-off 3 Ngày (Order Cancellation & 3-Day Cut-off Rule)
 * **Ý nghĩa**: Bảo vệ tính đối xứng trong Inventory và ngăn đọng vé rác sát giờ diễn.
 * **Triển khai**:
   * Domain Method `Order.Cancel(reason)` đóng gói kiểm tra trạng thái (không hủy đơn đã Cancelled hoặc Expired).
   * Business Invariant: `Event.StartTime.AddDays(-3) > DateTime.UtcNow`. Bị chặn ném `BadRequestException` nếu người dùng cố tình hủy vé trong vòng 3 ngày (72 giờ) trước giờ diễn sự kiện.
 
-### 3.7. Engine Chuyển Nhượng Vé An Toàn & Chống Phe Vé (Ticket Transfer & Anti-Scalping Engine) [MỚI BUỔI 12]
+### 3.7. Engine Chuyển Nhượng Vé An Toàn & Chống Phe Vé (Ticket Transfer & Anti-Scalping Engine)
 * **Ý nghĩa**: Loại bỏ hoàn toàn hành vi lừa đảo gửi ảnh chụp màn hình mã QR, cấp phép chuyển nhượng chính chủ sang Email người đi hộ.
 * **Revoke & Regenerate QR Code Pattern**:
   * Khi chuyển nhượng, hệ thống lập tức **vô hiệu hóa mã QR cũ** và **sinh mã QR mới hoàn toàn** (`Guid.NewGuid().ToString()`) cho người nhận.
 * **Anti-Scalping Constraint**:
   * Khống chế mỗi chiếc vé cá thể `TicketItem` chỉ được chuyển nhượng tối đa **1 hoặc 2 lần** (`TransferCount <= MaxAllowedTransfers = 2`). Ngăn phe vé găm hàng chuyển nhượng lòng vòng qua nhiều tài khoản để tăng giá vé.
-* **Audit Trail Logging**:
-  * Ghi nhật ký lịch sử chuyển nhượng đầy đủ trong thực thể `TicketTransferHistory` (`FromUserId`, `ToUserId`, `OldQrCodeToken`, `NewQrCodeToken`, `TransferredAt`).
 
-### 3.8. EF Core Design Time DbContext Factory Pattern (`IDesignTimeDbContextFactory<T>`) [MỚI BUỔI 12]
-* **Ý nghĩa**: Trong kiến trúc Clean Architecture đa project, các lệnh `dotnet ef migrations` / `database update` thường bị lỗi không tìm thấy `DbContextOptions` khi chạy từ terminal.
-* **Triển khai**:
-  * Xây dựng lớp `FlashTicketDbContextFactory` triển khai `IDesignTimeDbContextFactory<FlashTicketDbContext>` ở tầng Infrastructure. Công cụ EF Core CLI tự động phát hiện và khởi tạo `DbContext` chuẩn xác ở Design Time mà không cần gán thêm cờ `--startup-project`.
+### 3.8. EF Core Design Time DbContext Factory Pattern (`IDesignTimeDbContextFactory<T>`)
+* **Ý nghĩa**: Xây dựng `FlashTicketDbContextFactory` ở tầng Infrastructure giúp công cụ EF Core CLI tự động phát hiện `DbContext` khi chạy `dotnet ef migrations` mà không bị lỗi Dependency Injection.
+
+### 3.9. Bộ Khung Phân Trang & Sắp Xếp Động Chuẩn RESTful (RESTful Pagination & Dynamic Sorting Engine) [MỚI BUỔI 13]
+* **Ý nghĩa**: Xây dựng bộ khung phân trang và sắp xếp động tái sử dụng cấp hệ thống cho mọi Query API (`/api/events`, `/api/orders/my-orders`).
+* **Boundary Safeguards (`PaginationParams`)**:
+  * Khai báo C# `record PaginationParams(int PageIndex = 1, int PageSize = 10)` tự động khống chế `Math.Clamp(PageSize, 1, 50)`, triệt hạ nguy cơ tấn công Denial of Service / RAM Exhaustion do request ác ý đòi lấy 1,000,000 dòng dữ liệu một lúc.
+* **Dynamic Multi-criteria Sorting (`ApplySorting<T>`)**:
+  * Hỗ trợ truyền chuỗi sắp xếp đa tiêu chuẩn qua Query String (ví dụ: `?sortBy=price_desc,createdAt_asc`).
+  * Tự động tách dấu phẩy `,` và suffix `_desc`/`_asc` chuyển đổi thành các mệnh đề LINQ `OrderBy`/`ThenBy`/`OrderByDescending`/`ThenByDescending`.
+* **Whitelist Column Mapping Security**:
+  * Bắt buộc ánh xạ qua `Dictionary<string, Expression<Func<T, object>>>` Whitelist. Tự động loại bỏ các tham số rác hoặc tên cột không hợp lệ (như `sortBy=hack_database`), ngăn chặn tuyệt đối các cuộc tấn công SQL Injection và lỗi rò rỉ Schema DB (`500 Internal Server Error`).
+* **Deterministic Fallback Ordering**:
+  * Tự động cấu hình Fallback Sort theo cột duy nhất (`CreatedAt` hoặc `Id`) khi chuỗi sort rỗng hoặc tất cả các cột không hợp lệ, giải quyết triệt để lỗi "nhảy bản ghi lộn xộn giữa các trang" trong SQL Server.
 
 ---
 
 ## ⚡ 4. Các Giải Pháp Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
 
-### 4.1. EF Core Database Projection & Phân trang tối ưu (`ToPagedListProjectedAsync`)
-* Áp dụng `ToPagedListProjectedAsync` chèn trực tiếp `SELECT Id, Title, Location` xuống SQL Server, tiết kiệm 80% RAM và CPU.
+### 4.1. EF Core Database Projection & Phân trang tối ưu (`ToPagedListAsync` & `ToPagedListProjectedAsync`)
+* Đảm bảo 100% thao tác phân trang và sắp xếp diễn ra tại SQL Server thông qua mệnh đề `ORDER BY ... OFFSET ... FETCH NEXT` trước khi nạp dữ liệu lên RAM Server bằng `.ToListAsync()`.
+* Áp dụng `.Select()` DTO hoặc `.ProjectTo<TDto>()` trực tiếp trên `IQueryable` trước khi phân trang, tiết kiệm tới 80% RAM và băng thông mạng giữa DB Server và Web Server.
 
 ### 4.2. Bộ lọc tìm kiếm động đa tiêu chí (Dynamic Filter Engine)
-* Xây dựng biểu thức điều kiện động `BuildEventFilterQuery` lọc linh hoạt theo SearchTerm, FromDate, ToDate, SortBy.
+* Xây dựng biểu thức điều kiện động `BuildEventFilterQuery` lọc linh hoạt theo SearchTerm, FromDate, ToDate kết hợp với `ApplySorting`.
 
 ### 4.3. Cơ chế Xóa mềm (Soft Delete) & Global Query Filter
 * Cấu hình `modelBuilder.Entity<Event>().HasQueryFilter(e => !e.IsDeleted)` tự động thêm `WHERE IsDeleted = 0` vào mọi câu lệnh SELECT. Dùng `.IgnoreQueryFilters()` cho Admin khi tra cứu báo cáo tài chính.

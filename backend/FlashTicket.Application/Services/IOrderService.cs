@@ -1,6 +1,8 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using FlashTicket.Application.Common.Models;
+using FlashTicket.Application.DTOs;
 using FlashTicket.Application.DTOs.Orders;
 
 namespace FlashTicket.Application.Services;
@@ -17,5 +19,14 @@ public interface IOrderService
         Guid userId, 
         bool isAdmin, 
         CancelOrderRequest request, 
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lấy danh sách đơn hàng cá nhân của người dùng có hỗ trợ phân trang và sắp xếp động
+    /// </summary>
+    Task<PagedResult<OrderResponse>> GetMyOrdersAsync(
+        Guid userId,
+        PaginationParams paginationParams,
+        string? sortBy = null,
         CancellationToken cancellationToken = default);
 }
