@@ -99,6 +99,12 @@ docker-compose.override.yml
 *.sql
 
 # =========================================================================
+# 📚 Private Documentation & Lesson Materials (Do not push to GitHub)
+# =========================================================================
+backend/docs/lession/
+**/docs/lession/
+
+# =========================================================================
 # 📂 Media Uploads & Temp Storage (Avoid pushing test assets)
 # =========================================================================
 **/wwwroot/uploads/
