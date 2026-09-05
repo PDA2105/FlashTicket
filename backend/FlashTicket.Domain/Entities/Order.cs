@@ -41,4 +41,17 @@ public class Order
         CancelReason = reason;
         CancelledAt = DateTime.UtcNow;
     }
+
+    /// <summary>
+    /// Domain Method: Chuyển trạng thái đơn hàng sang Expired (Quá hạn thanh toán)
+    /// </summary>
+    public void MarkAsExpired()
+    {
+        if (Status != OrderStatus.Pending)
+        {
+            throw new InvalidOperationException("Chỉ đơn hàng ở trạng thái Chờ thanh toán (Pending) mới có thể chuyển sang Quá hạn.");
+        }
+
+        Status = OrderStatus.Expired;
+    }
 }

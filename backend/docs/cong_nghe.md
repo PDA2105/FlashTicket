@@ -11,6 +11,7 @@ Hệ thống FlashTicket sử dụng hệ sinh thái công nghệ .NET mới nh�
 ### 1.1. Nền tảng cốt lõi (Core Platform)
 * **.NET 10.0 (net10.0)**: Phiên bản runtime mới nhất của Microsoft, tối ưu hóa tốc độ thực thi, tiết kiệm bộ nhớ RAM và hỗ trợ các tính năng ngôn ngữ C# mới nhất.
 * **ASP.NET Core Web API**: Framework hiệu năng cao dùng để xây dựng API RESTful. Tích hợp sẵn cơ chế **Dependency Injection (DI)** mặc định, cấu trúc **Middleware Pipeline** lọc request và cơ chế bảo mật xác thực tiên tiến.
+* **Microsoft.Extensions.Hosting & BackgroundService**: Nền tảng quản lý các tác vụ xử lý ngầm định kỳ (Background Workers / Hosted Services) độc lập với vòng đời HTTP Request. Tích hợp `PeriodicTimer` hiện đại để quét và dọn dẹp hệ thống.
 
 ### 1.2. Tầng Cơ sở dữ liệu & ORM (Database & Data Access)
 * **Microsoft SQL Server**: Hệ quản trị cơ sở dữ liệu quan hệ (RDBMS) mạnh mẽ, đảm bảo tính toàn vẹn dữ liệu và hỗ trợ tốt các giao dịch phức tạp (ACID transactions).
@@ -47,7 +48,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
  │                   FlashTicket.API                      │  Tầng ngoài cùng (Presentation Layer)
  ├────────────────────────────────────────────────────────┤  Tiếp nhận HTTP request & trả response.
  │             FlashTicket.Infrastructure                 │  Tầng hạ tầng (Infrastructure Layer)
- ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography, DesignTime Factory.
+ ├────────────────────────────────────────────────────────┤  EF Core DB, JWT, Cryptography, Background Workers.
  │              FlashTicket.Application                   │  Tầng nghiệp vụ ứng dụng (Application Layer)
  ├────────────────────────────────────────────────────────┤  Use Cases, Repositories, DTOs, Mappings.
  │                FlashTicket.Domain                      │  Tầng lõi trung tâm (Domain Layer)
@@ -55,7 +56,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 ```
 
 * **Tính độc lập của tầng Domain**: Không phụ thuộc vào bất kỳ thư viện ngoài nào (kể cả EF Core). Lớp lõi này chỉ chứa các Class C# thuần túy (`Plain Old CLR Objects - POCO`) định nghĩa cấu trúc dữ liệu thực thể của hệ thống.
-* **Separation of Concerns (Tách biệt mối quan tâm)**: Tầng API chỉ làm nhiệm vụ tiếp nhận HTTP request/response và định tuyến. Tầng Application chứa logic xử lý luồng (workflow) và các Profile ánh xạ DTO. Tầng Infrastructure đảm nhận kết nối vật lý với Database SQL Server.
+* **Separation of Concerns (Tách biệt mối quan tâm)**: Tầng API chỉ làm nhiệm vụ tiếp nhận HTTP request/response và định tuyến. Tầng Application chứa logic xử lý luồng (workflow) và các Profile ánh xạ DTO. Tầng Infrastructure đảm nhận kết nối vật lý với Database SQL Server và thực thi các Hosted Background Workers.
 
 ---
 
@@ -65,7 +66,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * **Ý nghĩa**: Tách biệt logic truy xuất dữ liệu (Data Access) ra khỏi logic nghiệp vụ (Business Logic).
 * **Triển khai**:
   * `IGenericRepository<T>` & `GenericRepository<T>`: Đóng gói các thao tác CRUD cơ bản (`AddAsync`, `Update`, `Delete`, `GetAllAsync`, `FindAsync`, `GetQueryable`) dùng chung cho toàn bộ các thực thể.
-  * **Dedicated Repositories**: (`IEventRepository`, `ITicketRepository`, `IOrderRepository`, `ITicketItemRepository`, `ITicketTransferHistoryRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như `GetByIdWithLockAsync`, `GetByIdWithDetailsAsync`, `GetByEmailAsync`).
+  * **Dedicated Repositories**: (`IEventRepository`, `ITicketRepository`, `IOrderRepository`, `ITicketItemRepository`, `ITicketTransferHistoryRepository`): Kế thừa Generic Repository và mở rộng thêm các câu truy vấn phức tạp chuyên biệt (như `GetByIdWithLockAsync`, `GetByIdWithDetailsAsync`, `GetExpiredPendingOrdersAsync`).
 
 ### 3.2. Unit of Work Pattern (UoW)
 * **Ý nghĩa**: Phối hợp hoạt động của nhiều Repositories để chạy trong **cùng một phiên làm việc** (Session).
@@ -77,14 +78,14 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * **Ý nghĩa**: Đảm bảo tính **Nguyên tố (Atomicity)** của giao dịch. Hoặc toàn bộ các câu lệnh SQL chạy thành công và lưu xuống database (Commit), hoặc tất cả bị hủy bỏ và phục hồi lại trạng thái cũ (Rollback) nếu xảy ra bất cứ lỗi nào.
 * **Triển khai**:
   * Tích hợp các hàm điều hướng `BeginTransactionAsync()`, `CommitTransactionAsync()`, và `RollbackTransactionAsync()` trực tiếp vào `UnitOfWork`.
-  * Áp dụng trực tiếp vào **Luồng Đặt vé (Checkout Engine)**, **Luồng Hủy đơn hoàn kho (Cancel Engine)**, và **Luồng Chuyển nhượng vé (Transfer Engine)**.
+  * Áp dụng trực tiếp vào **Luồng Đặt vé (Checkout Engine)**, **Luồng Hủy đơn hoàn kho (Cancel Engine)**, **Luồng Chuyển nhượng vé (Transfer Engine)**, và **Luồng Thu hồi vé hết hạn tự động (Background Release Engine)**.
 
 ### 3.4. Kiến trúc Ánh xạ Dữ liệu & Phân tách Entity - DTO (Data Mapping Architecture & AutoMapper)
 * **Ý nghĩa**: Cô lập Domain Model, loại bỏ Boilerplate Code và tự động ánh xạ dữ liệu qua các Mapping Profiles ở `FlashTicket.Application/Common/Mappings/` (`AuthMappingProfile`, `EventMappingProfile`, `TicketMappingProfile`, `OrderMappingProfile`).
 
 ### 3.5. Xử lý Tranh chấp Dữ liệu & Chống bán quá số vé (Concurrency Control & Anti-Overbooking)
 * **Pessimistic Locking (Khóa bi quan - SQL Query Hints)**:
-  * Phương án chủ đạo cho cả chiều Mua vé và chiều Hủy vé của FlashTicket. Viết phương thức `GetByIdWithLockAsync` trong `TicketRepository` với cú pháp SQL Server hint `WITH (UPDLOCK, ROWLOCK)` giúp khóa bản ghi dòng vé ngay từ bước `SELECT`, ép các request tranh chấp phía sau phải xếp hàng.
+  * Phương án chủ đạo cho chiều Mua vé, chiều Hủy vé và chiều Thu hồi vé tự động. Phương thức `GetByIdWithLockAsync` trong `TicketRepository` với cú pháp SQL Server hint `WITH (UPDLOCK, ROWLOCK)` giúp khóa bản ghi dòng vé ngay từ bước `SELECT`, ép các request tranh chấp phía sau phải xếp hàng.
 * **Resource Lock Ordering (Phòng chống Deadlock)**:
   * Luôn sắp xếp danh sách các loại vé trong đơn hàng theo thứ tự `TicketId` tăng dần (`order.OrderDetails.OrderBy(d => d.TicketId)`) trước khi xin cấp Lock, triệt tiêu hoàn toàn nguy cơ **Deadlock (Khóa tĩnh)**.
 
@@ -104,7 +105,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 ### 3.8. EF Core Design Time DbContext Factory Pattern (`IDesignTimeDbContextFactory<T>`)
 * **Ý nghĩa**: Xây dựng `FlashTicketDbContextFactory` ở tầng Infrastructure giúp công cụ EF Core CLI tự động phát hiện `DbContext` khi chạy `dotnet ef migrations` mà không bị lỗi Dependency Injection.
 
-### 3.9. Bộ Khung Phân Trang & Sắp Xếp Động Chuẩn RESTful (RESTful Pagination & Dynamic Sorting Engine) [MỚI BUỔI 13]
+### 3.9. Bộ Khung Phân Trang & Sắp Xếp Động Chuẩn RESTful (RESTful Pagination & Dynamic Sorting Engine)
 * **Ý nghĩa**: Xây dựng bộ khung phân trang và sắp xếp động tái sử dụng cấp hệ thống cho mọi Query API (`/api/events`, `/api/orders/my-orders`).
 * **Boundary Safeguards (`PaginationParams`)**:
   * Khai báo C# `record PaginationParams(int PageIndex = 1, int PageSize = 10)` tự động khống chế `Math.Clamp(PageSize, 1, 50)`, triệt hạ nguy cơ tấn công Denial of Service / RAM Exhaustion do request ác ý đòi lấy 1,000,000 dòng dữ liệu một lúc.
@@ -116,13 +117,23 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * **Deterministic Fallback Ordering**:
   * Tự động cấu hình Fallback Sort theo cột duy nhất (`CreatedAt` hoặc `Id`) khi chuỗi sort rỗng hoặc tất cả các cột không hợp lệ, giải quyết triệt để lỗi "nhảy bản ghi lộn xộn giữa các trang" trong SQL Server.
 
+### 3.10. Kiến trúc Periodic Background Worker & DI Scope Resolution (`BackgroundService` & `PeriodicTimer`) [MỚI BUỔI 14]
+* **Ý nghĩa**: Tự động giải phóng kho vé bị giam lỏng đối với các đơn hàng `Pending` quá thời hạn giữ chỗ (Unpaid Orders Timeout Engine).
+* **Background Worker & PeriodicTimer**:
+  * Khởi tạo `ExpiredOrderCleanupWorker` kế thừa `BackgroundService` chạy ngầm độc lập với HTTP Request pipeline, sử dụng `PeriodicTimer` quét định kỳ (mỗi 30s / 1m) mà không gây trôi thời gian hay đọng thread.
+* **DI Scope Resolution Pattern (`IServiceScopeFactory`)**:
+  * Giải quyết triệt để xung đột vòng đời Dependency Injection (**Singleton Worker vs Scoped DbContext/Service**).
+  * Trong mỗi chu kỳ lặp, Worker tự khởi tạo Scope ngắn hạn bằng `using var scope = _scopeFactory.CreateScope()`, resolve `IOrderService` và tự động giải phóng (Dispose) `DbContext` ngay khi hoàn tất.
+* **Lock Ordering & Transaction Safety**:
+  * Kết hợp **Explicit Database Transaction** + **Pessimistic Locking (`WITH UPDLOCK, ROWLOCK`)** + **Resource Lock Ordering (`.OrderBy(TicketId)`)** để hoàn trả `AvailableQuantity` và chuyển trạng thái `Order.MarkAsExpired()` một cách an toàn, chống race condition và triệt tiêu Deadlock.
+
 ---
 
 ## ⚡ 4. Các Giải Pháp Tối Ưu Hóa & Bảo Mật (Optimizations & Security)
 
 ### 4.1. EF Core Database Projection & Phân trang tối ưu (`ToPagedListAsync` & `ToPagedListProjectedAsync`)
 * Đảm bảo 100% thao tác phân trang và sắp xếp diễn ra tại SQL Server thông qua mệnh đề `ORDER BY ... OFFSET ... FETCH NEXT` trước khi nạp dữ liệu lên RAM Server bằng `.ToListAsync()`.
-* Áp dụng `.Select()` DTO hoặc `.ProjectTo<TDto>()` trực tiếp trên `IQueryable` trước khi phân trang, tiết kiệm tới 80% RAM và băng thông mạng giữa DB Server và Web Server.
+* Áp dụng `.Select()` DTO hoặc `.ProjectTo<TDto>()` trực tiếp trên `IQueryable` trước khi phân trang, tiết kiệm tới 80% RAM và băng thông mạng giữa DB Server và Web Server (đã bao gồm projection chi tiết `Details` cho danh sách đơn hàng).
 
 ### 4.2. Bộ lọc tìm kiếm động đa tiêu chí (Dynamic Filter Engine)
 * Xây dựng biểu thức điều kiện động `BuildEventFilterQuery` lọc linh hoạt theo SearchTerm, FromDate, ToDate kết hợp với `ApplySorting`.
@@ -131,7 +142,7 @@ Dự án được phân chia thành 4 tầng rõ rệt hoạt động theo nguy�
 * Cấu hình `modelBuilder.Entity<Event>().HasQueryFilter(e => !e.IsDeleted)` tự động thêm `WHERE IsDeleted = 0` vào mọi câu lệnh SELECT. Dùng `.IgnoreQueryFilters()` cho Admin khi tra cứu báo cáo tài chính.
 
 ### 4.4. Bảo mật dữ liệu & Phân quyền JWT Claims Context
-* Lấy `UserId` và `Role` trực tiếp từ `User.FindFirstValue(ClaimTypes.NameIdentifier)` và `User.IsInRole("Admin")` thay vì tin tưởng dữ liệu Client gửi lên Body.
+* Lấy `UserId` và `Role` trực tiếp từ `User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub")` và `User.IsInRole("Admin")` thay vì tin tưởng dữ liệu Client gửi lên Body.
 * Tự động kiểm tra quyền sở hữu đơn hàng / vé trong `OrderService` và `TicketService`. Ném `ForbiddenException` (HTTP 403) nếu cố tình can thiệp tài nguyên của người dùng khác.
 
 ### 4.5. Xử lý lỗi tập trung nâng cao (Global Exception Handling Middleware)

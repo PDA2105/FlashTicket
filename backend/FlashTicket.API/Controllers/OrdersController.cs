@@ -35,7 +35,7 @@ public class OrdersController : ControllerBase
         [FromQuery] string? sortBy,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (string.IsNullOrEmpty(userIdClaim))
         {
             return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
@@ -53,7 +53,7 @@ public class OrdersController : ControllerBase
         [FromBody] CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (string.IsNullOrEmpty(userIdClaim))
         {
             return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
@@ -78,7 +78,7 @@ public class OrdersController : ControllerBase
         [FromBody] CancelOrderRequest request, 
         CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (string.IsNullOrEmpty(userIdClaim))
         {
             return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });

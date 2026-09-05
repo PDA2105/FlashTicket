@@ -29,4 +29,9 @@ public interface IOrderService
         PaginationParams paginationParams,
         string? sortBy = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Quét và tự động thu hồi số lượng vé tồn kho của các đơn hàng quá hạn thanh toán
+    /// </summary>
+    Task ReleaseExpiredOrdersAsync(CancellationToken cancellationToken = default);
 }

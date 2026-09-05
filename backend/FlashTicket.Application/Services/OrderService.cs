@@ -7,6 +7,7 @@ using FlashTicket.Application.Exceptions;
 using FlashTicket.Application.Repositories;
 using FlashTicket.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,6 +21,7 @@ public class OrderService : IOrderService
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly ILogger<OrderService> _logger;
 
     // Whitelist Map an toàn cho Order Query
     private static readonly Dictionary<string, Expression<Func<Order, object>>> OrderColumnMap = new(StringComparer.OrdinalIgnoreCase)
@@ -29,10 +31,11 @@ public class OrderService : IOrderService
         { "createdat", o => o.CreatedAt }
     };
 
-    public OrderService(IUnitOfWork unitOfWork, IMapper mapper)
+    public OrderService(IUnitOfWork unitOfWork, IMapper mapper, ILogger<OrderService> logger)
     {
         _unitOfWork = unitOfWork;
         _mapper = mapper;
+        _logger = logger;
     }
 
     public async Task<OrderResponse> CreateOrderAsync(Guid userId, CreateOrderRequest request, CancellationToken cancellationToken = default)
@@ -236,17 +239,24 @@ public class OrderService : IOrderService
             defaultSort: o => o.CreatedAt,
             defaultAscending: false);
 
-        // 2. Projection sang OrderResponse DTO
+        // 2. Projection sang OrderResponse DTO (bao gồm cả Details và Status)
         var projectedQuery = query.Select(o => new OrderResponse
         {
             OrderId = o.Id,
             UserId = o.UserId,
             UserName = o.User != null ? o.User.Name : string.Empty,
             TotalPrice = o.TotalPrice,
-            Status = o.Status.ToString(),
+            Status = o.Status,
             CancelReason = o.CancelReason,
             CancelledAt = o.CancelledAt,
-            CreatedAt = o.CreatedAt
+            CreatedAt = o.CreatedAt,
+            Details = o.OrderDetails.Select(d => new OrderItemResponse
+            {
+                TicketTypeId = d.TicketId,
+                TicketTypeName = d.Ticket != null ? d.Ticket.TicketType : string.Empty,
+                Price = d.Price,
+                Quantity = d.Quantity
+            }).ToList()
         });
 
         // 3. Phân trang 100% tại SQL Server
@@ -254,5 +264,59 @@ public class OrderService : IOrderService
             paginationParams.PageIndex,
             paginationParams.PageSize,
             cancellationToken);
+    }
+
+    public async Task ReleaseExpiredOrdersAsync(CancellationToken cancellationToken = default)
+    {
+        // 1. Đặt ngưỡng thời gian hết hạn (các đơn Pending được tạo trước 15 phút so với hiện tại)
+        var expireThreshold = DateTime.UtcNow.AddMinutes(-15);
+
+        // 2. Lấy danh sách các đơn hàng hết hạn thanh toán
+        var expiredOrders = await _unitOfWork.Orders.GetExpiredPendingOrdersAsync(expireThreshold, cancellationToken);
+        if (!expiredOrders.Any())
+        {
+            return;
+        }
+
+        _logger.LogInformation("Phát hiện {Count} đơn hàng quá hạn giữ chỗ cần thu hồi vé.", expiredOrders.Count);
+
+        // 3. Xử lý từng đơn hàng trong một Explicit Transaction riêng lẻ
+        foreach (var order in expiredOrders)
+        {
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+
+            try
+            {
+                // Sắp xếp các OrderDetails theo TicketId tăng dần để ngăn ngừa Deadlock khi xin Pessimistic Lock
+                var sortedDetails = order.OrderDetails.OrderBy(d => d.TicketId).ToList();
+
+                foreach (var detail in sortedDetails)
+                {
+                    // Xin khóa Pessimistic Lock (WITH UPDLOCK, ROWLOCK) trên dòng vé
+                    var ticket = await _unitOfWork.Tickets.GetByIdWithLockAsync(detail.TicketId, cancellationToken);
+                    if (ticket != null)
+                    {
+                        // Hoàn trả lại số lượng tồn kho
+                        ticket.AvailableQuantity += detail.Quantity;
+                        _unitOfWork.Tickets.Update(ticket);
+                    }
+                }
+
+                // Chuyển trạng thái Order sang Expired qua Domain Method
+                order.MarkAsExpired();
+
+                // Lưu thay đổi và Commit Transaction
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                _logger.LogInformation("Đã thu hồi thành công đơn hàng hết hạn #{OrderId}.", order.Id);
+            }
+            catch (Exception ex)
+            {
+                // Nếu 1 đơn hàng bị lỗi, lập tức Rollback đơn đó và tiếp tục xử lý các đơn hàng khác
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                _logger.LogError(ex, "Lỗi xảy ra khi thu hồi đơn hàng #{OrderId}.", order.Id);
+            }
+        }
     }
 }

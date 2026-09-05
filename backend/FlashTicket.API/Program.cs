@@ -8,6 +8,7 @@ using FlashTicket.Infrastructure.Repositories;
 using FlashTicket.API.Middlewares;
 using FlashTicket.Application.Security;
 using FlashTicket.Infrastructure.Security; 
+using FlashTicket.Infrastructure.Workers;
 using FluentValidation; 
 using FlashTicket.Application.Validators;
 using FlashTicket.Application.Services;
@@ -40,6 +41,9 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 
 // Đăng ký Business Services
 builder.Services.AddScoped<IEventService, EventService>();
+
+// Đăng ký Background Worker chạy ngầm định kỳ
+builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
 
 // Cấu hình Security Services 
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FlashTicket.Application.Repositories;
@@ -26,5 +28,14 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
                 .ThenInclude(od => od.Ticket)
                     .ThenInclude(t => t.Event)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    }
+
+    public async Task<List<Order>> GetExpiredPendingOrdersAsync(DateTime expireThreshold, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .Include(o => o.OrderDetails)
+                .ThenInclude(od => od.Ticket)
+            .Where(o => o.Status == OrderStatus.Pending && o.CreatedAt <= expireThreshold)
+            .ToListAsync(cancellationToken);
     }
 }
