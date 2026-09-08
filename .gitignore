@@ -83,20 +83,52 @@ docker-compose.override.yml
 # =========================================================================
 # 🔒 Security, Local Databases & Environment files (CRITICAL)
 # =========================================================================
-# Block all local secret environment files
+# Block all local secret environment files across root & subdirectories
 .env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 .env*.local
 
-# Block SQLite local databases & backup files
+# ASP.NET Core Secrets & Sensitive config
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Secrets.json
+appsettings.Production.json
+secrets.json
+**/secrets.json
+
+# SSL Certificates, Private Keys & Tokens (HIGH RISK)
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+*.cer
+*.pub
+*.token
+*.jwt
+id_rsa*
+id_ed25519*
+
+# Block SQLite & SQL Server local databases & backup files
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
+*.mdf
+*.ldf
 *.bak
 *.sql
+*.sql.gz
+*.dmp
 
 # =========================================================================
 # 📚 Private Documentation & Lesson Materials (Do not push to GitHub)

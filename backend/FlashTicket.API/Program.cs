@@ -23,6 +23,18 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 
+// Cấu hình CORS (Cross-Origin Resource Sharing) cho Frontend Vite Client
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowViteClient", policy =>
+    {
+        policy.WithOrigins("http://localhost:5173", "https://localhost:5173")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
 // Cấu hình Database
 builder.Services.AddDbContext<FlashTicketDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -92,11 +104,14 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// BƯỚC 4: Xác thực danh tính & Phân quyền (Thứ tự Authentication trước Authorization là bắt buộc!)
+// BƯỚC 4: Kích hoạt CORS (Bắt buộc đứng TRƯỚC Authentication & Authorization để Preflight OPTIONS thành công!)
+app.UseCors("AllowViteClient");
+
+// BƯỚC 5: Xác thực danh tính & Phân quyền (Thứ tự Authentication trước Authorization là bắt buộc!)
 app.UseAuthentication(); 
 app.UseAuthorization();
 
-// BƯỚC 5: Định tuyến đến các API Controller
+// BƯỚC 6: Định tuyến đến các API Controller
 app.MapControllers();
 
 // ==========================================
