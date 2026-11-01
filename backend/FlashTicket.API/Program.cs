@@ -12,6 +12,7 @@ using FlashTicket.Infrastructure.Workers;
 using FluentValidation; 
 using FlashTicket.Application.Validators;
 using FlashTicket.Application.Services;
+using FlashTicket.Infrastructure.Services;
 using FlashTicket.Application.Common.Mappings;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,9 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Cấu hình In-Memory Cache (hỗ trợ lưu OTP, Token khôi phục mật khẩu tạm thời)
+builder.Services.AddMemoryCache();
+
 // Cấu hình Database
 builder.Services.AddDbContext<FlashTicketDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -53,6 +57,7 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 
 // Đăng ký Business Services
 builder.Services.AddScoped<IEventService, EventService>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 // Đăng ký Background Worker chạy ngầm định kỳ
 builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
@@ -60,7 +65,6 @@ builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
 // Cấu hình Security Services 
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
-
 
 // Cấu hình Authentication & JWT Bearer 
 builder.Services.AddAuthentication(options =>

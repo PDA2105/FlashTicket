@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Calendar, MapPin, Ticket } from 'lucide-react';
 import type { EventSummaryDto } from '../types/event.types';
 
@@ -7,75 +8,81 @@ interface EventCardProps {
 }
 
 export const EventCard: React.FC<EventCardProps> = ({ event }) => {
-  // Định dạng ngày giờ tiếng Việt
-  const eventDate = new Date(event.startTime);
-  const formattedDate = eventDate.toLocaleDateString('vi-VN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-  const formattedTime = eventDate.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  // Format ngày tháng hiển thị thân thiện tiếng Việt
+  const formatEventDate = (dateString: string) => {
+    try {
+      const date = new Date(dateString);
+      return new Intl.DateTimeFormat('vi-VN', {
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(date);
+    } catch {
+      return dateString;
+    }
+  };
+
+  // Format tiền tệ Việt Nam Đồng
+  const formatCurrency = (amount?: number) => {
+    if (typeof amount !== 'number' || amount <= 0) return 'Đang cập nhật';
+    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+  };
 
   return (
-    <div className="group bg-white rounded-lg border border-[#E4E4E7] overflow-hidden hover:border-[#A1A1AA] hover:shadow-sm transition-all duration-200 flex flex-col cursor-pointer">
-      {/* 1. Image Container (Tỉ lệ chuẩn 16:9) */}
-      <div className="relative aspect-video w-full bg-[#F4F4F5] overflow-hidden">
-        {/* Placeholder banner sự kiện chuyên nghiệp, thanh lịch (Không gradient loè loẹt) */}
-        <div className="w-full h-full flex flex-col items-center justify-center bg-[#27272A] text-white p-4 text-center group-hover:scale-102 transition-transform duration-300">
-          <Ticket className="w-8 h-8 text-[#2DC275] mb-2 opacity-80" />
-          <span className="text-xs font-semibold tracking-wider uppercase text-[#E4E4E7] line-clamp-1">
-            {event.location || 'Sự kiện trực tiếp'}
-          </span>
-        </div>
-
-        {/* Badge trạng thái mở bán tinh gọn */}
-        <div className="absolute top-2.5 left-2.5">
-          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#000000] text-white tracking-wide">
-            ĐANG MỞ BÁN
-          </span>
+    <div className="group bg-white rounded-lg border border-[#E4E4E7] overflow-hidden flex flex-col transition-all duration-200 hover:border-[#18181B] hover:shadow-sm">
+      {/* Aspect Ratio 16:9 Event Imagery */}
+      <div className="relative aspect-[16/9] w-full bg-[#27272A] overflow-hidden">
+        <img
+          src={`https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=800&q=80`}
+          alt={event.title}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          loading="lazy"
+        />
+        <div className="absolute top-2.5 right-2.5 bg-black/75 backdrop-blur-xs text-white text-[11px] font-semibold px-2 py-0.5 rounded">
+          Sắp diễn ra
         </div>
       </div>
 
-      {/* 2. Content Info */}
+      {/* Event Details */}
       <div className="p-4 flex-1 flex flex-col justify-between">
         <div>
-          {/* Tiêu đề sự kiện */}
-          <h3 className="text-base font-bold text-[#18181B] group-hover:text-[#2DC275] transition-colors line-clamp-2 leading-snug">
+          <h3 className="font-bold text-base text-[#000000] tracking-tight line-clamp-2 group-hover:text-[#2DC275] transition-colors leading-snug">
             {event.title}
           </h3>
 
-          {/* Ngày & Giờ */}
-          <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-[#71717A]">
-            <Calendar className="w-3.5 h-3.5 text-[#2DC275] shrink-0" />
-            <span>{formattedDate} • {formattedTime}</span>
-          </div>
-
-          {/* Địa điểm */}
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#71717A]">
-            <MapPin className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-            <span className="line-clamp-1">{event.location}</span>
+          <div className="mt-2.5 space-y-1.5 text-xs text-[#71717A]">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#2DC275] shrink-0" />
+              <span>{formatEventDate(event.startTime)}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+              <span className="line-clamp-1">{event.location}</span>
+            </div>
           </div>
         </div>
 
-        {/* Giá vé & Nút hành động */}
-        <div className="mt-4 pt-3 border-t border-[#E4E4E7] flex items-center justify-between">
+        {/* Footer: Price & Action */}
+        <div className="mt-4 pt-3 border-t border-[#F4F4F5] flex items-center justify-between">
           <div>
-            <span className="text-[11px] text-[#71717A] uppercase font-medium block">Từ</span>
-            <span className="text-sm font-bold text-[#18181B]">
-              Vé đang mở bán
+            <span className="text-[10px] uppercase font-bold text-[#71717A] block leading-none">
+              Giá khởi điểm
+            </span>
+            <span className="text-sm font-extrabold text-[#000000] mt-0.5 block">
+              {formatCurrency(event.minPrice)}
             </span>
           </div>
 
-          <button
-            type="button"
-            className="px-3 py-1.5 rounded-md text-xs font-bold bg-[#2DC275] hover:bg-[#26AD67] text-[#000000] transition-colors active:scale-95"
+          <Link
+            to={`/events/${event.id}`}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] rounded-md transition-all active:scale-[0.98]"
           >
-            Mua vé ngay
-          </button>
+            <Ticket className="w-3.5 h-3.5" />
+            <span>Mua vé</span>
+          </Link>
         </div>
       </div>
     </div>

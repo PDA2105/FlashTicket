@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { AppRoutes } from './routes/AppRoutes';
+import { useAuthStore } from './features/auth/stores/authStore';
 
 export const App: React.FC = () => {
+  const initializeAuth = useAuthStore((state) => state.initializeAuth);
+
+  useEffect(() => {
+    // Tự động kiểm tra và phục hồi phiên làm việc từ localStorage khi load ứng dụng
+    initializeAuth();
+  }, [initializeAuth]);
+
   return (
     <BrowserRouter>
       {/* Toast Notification Container theo chuẩn màu sắc tối giản */}

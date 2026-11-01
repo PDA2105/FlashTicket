@@ -9,5 +9,6 @@ public record EventSummaryResponse(
     string Location,
     DateTime StartTime,
     DateTime EndTime,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    decimal? MinPrice = null
 );

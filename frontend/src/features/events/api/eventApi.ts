@@ -1,15 +1,18 @@
 import { axiosClient } from '../../../api/axiosClient';
-import type { PagedResult } from '../../../types/api';
-import type { EventDetailDto, EventQueryParameters, EventSummaryDto } from '../types/event.types';
+import type { EventSummaryDto, EventDetailDto, EventQueryParameters, PagedResult } from '../types/event.types';
 
 export const eventApi = {
-  // Lấy danh sách sự kiện có phân trang, tìm kiếm
-  getEvents: (params?: EventQueryParameters): Promise<PagedResult<EventSummaryDto>> => {
-    return axiosClient.get('/events', { params }) as unknown as Promise<PagedResult<EventSummaryDto>>;
+  // GET /api/events với đầy đủ tham số phân trang, tìm kiếm và lọc giá
+  getEvents: async (params?: EventQueryParameters): Promise<PagedResult<EventSummaryDto>> => {
+    const response = await axiosClient.get<unknown, PagedResult<EventSummaryDto>>('/events', {
+      params,
+    });
+    return response;
   },
 
-  // Lấy chi tiết sự kiện theo ID
-  getEventById: (id: string): Promise<EventDetailDto> => {
-    return axiosClient.get(`/events/${id}`) as unknown as Promise<EventDetailDto>;
+  // GET /api/events/{id} xem chi tiết
+  getEventById: async (id: string): Promise<EventDetailDto> => {
+    const response = await axiosClient.get<unknown, EventDetailDto>(`/events/${id}`);
+    return response;
   },
 };

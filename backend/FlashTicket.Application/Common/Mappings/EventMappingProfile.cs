@@ -1,3 +1,4 @@
+using System.Linq;
 using AutoMapper;
 using FlashTicket.Application.DTOs.Events;
 using FlashTicket.Domain.Entities;
@@ -21,7 +22,8 @@ public class EventMappingProfile : Profile
         CreateMap<Event, EventResponse>()
             .ForMember(dest => dest.Tickets, opt => opt.MapFrom(src => src.Tickets));
 
-        CreateMap<Event, EventSummaryResponse>();
+        CreateMap<Event, EventSummaryResponse>()
+            .ForMember(dest => dest.MinPrice, opt => opt.MapFrom(src => src.Tickets.Min(t => (decimal?)t.Price)));
 
         CreateMap<Ticket, TicketResponse>();
     }

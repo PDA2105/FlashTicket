@@ -6,6 +6,7 @@ export interface EventSummaryDto {
   startTime: string;
   endTime: string;
   createdAt: string;
+  minPrice?: number; // Giá vé khởi điểm thấp nhất
 }
 
 export interface TicketDto {
@@ -20,10 +21,22 @@ export interface EventDetailDto extends EventSummaryDto {
   tickets: TicketDto[];
 }
 
+// Khớp 100% với EventQueryParameters.cs của Backend ở Buổi 8 & 13
 export interface EventQueryParameters {
-  pageIndex?: number;
-  pageSize?: number;
   searchTerm?: string;
   sortBy?: string;
-  isDescending?: boolean;
+  minPrice?: number;
+  maxPrice?: number;
+  pageIndex?: number;
+  pageSize?: number;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  pageIndex: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
 }

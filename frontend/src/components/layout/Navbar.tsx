@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Ticket, Search, LogIn, UserPlus, MapPin } from 'lucide-react';
+import { Ticket, Search, LogIn, UserPlus, MapPin, User, LogOut, PackageCheck, Shield } from 'lucide-react';
+import { useAuthStore } from '../../features/auth/stores/authStore';
 
 export const Navbar: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
+
+  const { user, isAuthenticated, role, logout } = useAuthStore();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchTerm.trim()) {
       navigate(`/?searchTerm=${encodeURIComponent(searchTerm.trim())}`);
     }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
   };
 
   return (
@@ -28,7 +36,7 @@ export const Navbar: React.FC = () => {
           </div>
         </Link>
 
-        {/* Thanh tìm kiếm trung tâm (Search Box) */}
+        {/* Thanh tìm kiếm trung tâm */}
         <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md mx-4">
           <div className="relative w-full">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -51,24 +59,64 @@ export const Navbar: React.FC = () => {
           <Link to="/" className="hover:text-[#18181B] transition-colors">
             Khám phá sự kiện
           </Link>
+          {isAuthenticated && (
+            <Link to="/my-orders" className="hover:text-[#18181B] transition-colors flex items-center gap-1">
+              <PackageCheck className="w-4 h-4 text-[#2DC275]" />
+              <span>Vé của tôi</span>
+            </Link>
+          )}
         </div>
 
         {/* Authentication Actions */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#18181B] hover:text-[#000000] hover:bg-[#F4F4F5] rounded-md transition-colors"
-          >
-            <LogIn className="w-4 h-4 text-[#71717A]" />
-            <span>Đăng nhập</span>
-          </Link>
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] rounded-md transition-all active:scale-[0.98]"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Đăng ký</span>
-          </Link>
+        <div className="flex items-center gap-3 shrink-0">
+          {isAuthenticated && user ? (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-[#F4F4F5] rounded-md">
+                <div className="w-7 h-7 rounded-full bg-[#2DC275] text-black font-bold flex items-center justify-center text-xs">
+                  {user.name ? user.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
+                </div>
+                <div className="flex flex-col text-left">
+                  <span className="text-xs font-bold text-[#18181B] leading-none line-clamp-1 max-w-[120px]">
+                    {user.name}
+                  </span>
+                  <span className="text-[10px] text-[#71717A] flex items-center gap-0.5 mt-0.5">
+                    {role === 'Admin' ? (
+                      <span className="text-[#DC2626] font-bold flex items-center gap-0.5">
+                        <Shield className="w-3 h-3" /> Admin
+                      </span>
+                    ) : (
+                      'Customer'
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleLogout}
+                title="Đăng xuất"
+                className="p-2 text-[#71717A] hover:text-[#DC2626] hover:bg-[#FEE2E2] rounded-md transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#18181B] hover:text-[#000000] hover:bg-[#F4F4F5] rounded-md transition-colors"
+              >
+                <LogIn className="w-4 h-4 text-[#71717A]" />
+                <span>Đăng nhập</span>
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] rounded-md transition-all active:scale-[0.98]"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Đăng ký</span>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>
