@@ -26,7 +26,7 @@ export const HomePage: React.FC = () => {
   // Trích xuất các tham số từ URL Search Params
   const pageIndex = Number(searchParams.get('pageIndex')) || 1;
   const searchTerm = searchParams.get('searchTerm') || undefined;
-  const sortBy = searchParams.get('sortBy') || 'startdate_asc';
+  const sortBy = searchParams.get('sortBy') || 'createdat_desc';
   const minPrice = searchParams.get('minPrice') ? Number(searchParams.get('minPrice')) : undefined;
   const maxPrice = searchParams.get('maxPrice') ? Number(searchParams.get('maxPrice')) : undefined;
 

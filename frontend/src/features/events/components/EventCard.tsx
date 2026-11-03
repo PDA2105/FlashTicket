@@ -2,47 +2,64 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, MapPin, Ticket } from 'lucide-react';
 import type { EventSummaryDto } from '../types/event.types';
+import {
+  formatCurrency,
+  formatEventDate,
+  extractEventImage,
+  getEventStatus,
+  DEFAULT_EVENT_IMAGE,
+} from '../../../utils/formatters';
 
 interface EventCardProps {
   event: EventSummaryDto;
 }
 
 export const EventCard: React.FC<EventCardProps> = ({ event }) => {
-  // Format ngày tháng hiển thị thân thiện tiếng Việt
-  const formatEventDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      return new Intl.DateTimeFormat('vi-VN', {
-        weekday: 'short',
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(date);
-    } catch {
-      return dateString;
-    }
-  };
-
-  // Format tiền tệ Việt Nam Đồng
-  const formatCurrency = (amount?: number) => {
-    if (typeof amount !== 'number' || amount <= 0) return 'Đang cập nhật';
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
-  };
+  const imageUrl = extractEventImage(event.description);
+  const statusInfo = getEventStatus(event.startTime, event.endTime);
+  const isEnded = statusInfo.status === 'ENDED';
 
   return (
-    <div className="group bg-white rounded-lg border border-[#E4E4E7] overflow-hidden flex flex-col transition-all duration-200 hover:border-[#18181B] hover:shadow-sm">
+    <Link
+      to={`/events/${event.id}`}
+      className={`group bg-white rounded-lg border border-[#E4E4E7] overflow-hidden flex flex-col transition-all duration-200 hover:border-[#18181B] hover:shadow-md cursor-pointer block ${
+        isEnded ? 'opacity-90' : ''
+      }`}
+    >
       {/* Aspect Ratio 16:9 Event Imagery */}
       <div className="relative aspect-[16/9] w-full bg-[#27272A] overflow-hidden">
         <img
-          src={`https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=800&q=80`}
+          src={imageUrl}
           alt={event.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
+            isEnded ? 'grayscale-[30%]' : ''
+          }`}
           loading="lazy"
+          onError={(e) => {
+            (e.target as HTMLImageElement).src = DEFAULT_EVENT_IMAGE;
+          }}
         />
-        <div className="absolute top-2.5 right-2.5 bg-black/75 backdrop-blur-xs text-white text-[11px] font-semibold px-2 py-0.5 rounded">
-          Sắp diễn ra
+        <div className="absolute top-2.5 right-2.5">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold backdrop-blur-xs shadow-xs ${
+              statusInfo.status === 'ENDED'
+                ? 'bg-black/80 text-[#E4E4E7]'
+                : statusInfo.status === 'HAPPENING'
+                ? 'bg-[#DC2626]/90 text-white animate-pulse'
+                : 'bg-black/75 text-[#2DC275]'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                statusInfo.status === 'ENDED'
+                  ? 'bg-[#A1A1AA]'
+                  : statusInfo.status === 'HAPPENING'
+                  ? 'bg-white'
+                  : 'bg-[#2DC275]'
+              }`}
+            />
+            {statusInfo.label}
+          </span>
         </div>
       </div>
 
@@ -69,22 +86,25 @@ export const EventCard: React.FC<EventCardProps> = ({ event }) => {
         <div className="mt-4 pt-3 border-t border-[#F4F4F5] flex items-center justify-between">
           <div>
             <span className="text-[10px] uppercase font-bold text-[#71717A] block leading-none">
-              Giá khởi điểm
+              {isEnded ? 'Giá vé' : 'Giá khởi điểm'}
             </span>
             <span className="text-sm font-extrabold text-[#000000] mt-0.5 block">
               {formatCurrency(event.minPrice)}
             </span>
           </div>
 
-          <Link
-            to={`/events/${event.id}`}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] rounded-md transition-all active:scale-[0.98]"
+          <span
+            className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-md transition-all active:scale-[0.98] ${
+              isEnded
+                ? 'bg-[#F4F4F5] text-[#71717A] border border-[#E4E4E7]'
+                : 'text-[#000000] bg-[#2DC275] group-hover:bg-[#26AD67]'
+            }`}
           >
             <Ticket className="w-3.5 h-3.5" />
-            <span>Mua vé</span>
-          </Link>
+            <span>{isEnded ? 'Xem sự kiện' : 'Mua vé'}</span>
+          </span>
         </div>
       </div>
-    </div>
+    </Link>
   );
 };

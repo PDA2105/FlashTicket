@@ -146,6 +146,31 @@ public class OrderService : IOrderService
         }
     }
 
+    public async Task<OrderResponse> GetOrderByIdAsync(
+        Guid orderId, 
+        Guid userId, 
+        bool isAdmin, 
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _unitOfWork.Orders.GetByIdWithDetailsAsync(orderId, cancellationToken);
+        if (order == null)
+        {
+            throw new NotFoundException("Order", orderId);
+        }
+
+        if (!isAdmin && order.UserId != userId)
+        {
+            throw new ForbiddenException("Bạn không có quyền truy cập đơn hàng của người dùng khác.");
+        }
+
+        var response = _mapper.Map<OrderResponse>(order);
+        if (order.User != null)
+        {
+            response.UserName = order.User.Name;
+        }
+        return response;
+    }
+
     public async Task<OrderResponse> CancelOrderAsync(
         Guid orderId, 
         Guid userId, 

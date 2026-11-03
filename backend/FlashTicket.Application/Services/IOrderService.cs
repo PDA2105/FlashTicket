@@ -12,6 +12,15 @@ public interface IOrderService
     Task<OrderResponse> CreateOrderAsync(Guid userId, CreateOrderRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lấy chi tiết thông tin đơn hàng theo Id
+    /// </summary>
+    Task<OrderResponse> GetOrderByIdAsync(
+        Guid orderId, 
+        Guid userId, 
+        bool isAdmin, 
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Hủy đơn hàng và hoàn trả tồn kho vé với Pessimistic Locking
     /// </summary>
     Task<OrderResponse> CancelOrderAsync(

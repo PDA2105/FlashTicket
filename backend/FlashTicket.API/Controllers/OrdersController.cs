@@ -46,6 +46,32 @@ public class OrdersController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Endpoint xem chi tiết một đơn hàng theo ID
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(OrderResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetOrderById(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (string.IsNullOrEmpty(userIdClaim))
+        {
+            return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
+        }
+
+        var userId = Guid.Parse(userIdClaim);
+        var isAdmin = User.IsInRole("Admin");
+
+        var result = await _orderService.GetOrderByIdAsync(id, userId, isAdmin, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpPost]
     [HttpPost("checkout")]
     [Authorize(Roles = "Customer")] // Chỉ tài khoản Customer mới có quyền đặt vé
@@ -61,7 +87,7 @@ public class OrdersController : ControllerBase
 
         var userId = Guid.Parse(userIdClaim);
         var result = await _orderService.CreateOrderAsync(userId, request, cancellationToken);
-        return CreatedAtAction(nameof(CreateOrder), new { id = result.OrderId }, result);
+        return CreatedAtAction(nameof(GetOrderById), new { id = result.OrderId }, result);
     }
 
     /// <summary>

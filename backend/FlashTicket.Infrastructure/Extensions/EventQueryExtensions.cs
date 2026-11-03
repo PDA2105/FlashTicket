@@ -1,8 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Expressions;
-using FlashTicket.Application.Common.Extensions;
 using FlashTicket.Application.DTOs.Events;
 using FlashTicket.Domain.Entities;
 
@@ -10,16 +7,6 @@ namespace FlashTicket.Infrastructure.Extensions;
 
 public static class EventQueryExtensions
 {
-    private static readonly Dictionary<string, Expression<Func<Event, object>>> EventColumnMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        { "title", e => e.Title },
-        { "starttime", e => e.StartTime },
-        { "startdate", e => e.StartTime },
-        { "location", e => e.Location },
-        { "createdat", e => e.CreatedAt },
-        { "price", e => e.Tickets.Min(t => t.Price) }
-    };
-
     public static IQueryable<Event> BuildEventFilterQuery(
         this IQueryable<Event> query, 
         EventQueryParameters parameters)
@@ -53,12 +40,53 @@ public static class EventQueryExtensions
             query = query.Where(e => e.Tickets.Any(t => t.Price <= parameters.MaxPrice.Value));
         }
 
-        // 4. Sắp xếp động (SortBy) dùng ApplySorting với Whitelist Column Map an toàn
-        query = query.ApplySorting(
-            sortBy: parameters.SortBy,
-            columnMap: EventColumnMap,
-            defaultSort: e => e.StartTime,
-            defaultAscending: true);
+        // 4. Thuật toán sắp xếp thông minh chuẩn sàn thương mại vé (Ticketing Platform Sorting):
+        // Quy tắc 1: Sự kiện còn hiệu lực/chưa kết thúc (EndTime >= utcNow) LUÔN được ưu tiên lên trước (0),
+        //            sự kiện đã kết thúc (EndTime < utcNow) bị đẩy xuống sau cùng (1).
+        // Quy tắc 2: Sắp xếp theo tiêu chí người dùng; mặc định là sự kiện mới đăng gần nhất (CreatedAt DESC).
+        var utcNow = DateTime.UtcNow;
+        var sortBy = parameters.SortBy?.Trim().ToLowerInvariant();
+
+        var orderedQuery = query.OrderBy(e => e.EndTime < utcNow ? 1 : 0);
+
+        switch (sortBy)
+        {
+            case "startdate_asc":
+            case "starttime_asc":
+                query = orderedQuery.ThenBy(e => e.StartTime);
+                break;
+
+            case "startdate_desc":
+            case "starttime_desc":
+                query = orderedQuery.ThenByDescending(e => e.StartTime);
+                break;
+
+            case "createdat_asc":
+                query = orderedQuery.ThenBy(e => e.CreatedAt);
+                break;
+
+            case "price_asc":
+                query = orderedQuery.ThenBy(e => e.Tickets.Any() ? e.Tickets.Min(t => (decimal?)t.Price) : 0);
+                break;
+
+            case "price_desc":
+                query = orderedQuery.ThenByDescending(e => e.Tickets.Any() ? e.Tickets.Min(t => (decimal?)t.Price) : 0);
+                break;
+
+            case "title_asc":
+                query = orderedQuery.ThenBy(e => e.Title);
+                break;
+
+            case "title_desc":
+                query = orderedQuery.ThenByDescending(e => e.Title);
+                break;
+
+            case "createdat_desc":
+            default:
+                // Mặc định: Sự kiện mới tạo sẽ xuất hiện ngay đầu Trang 1
+                query = orderedQuery.ThenByDescending(e => e.CreatedAt);
+                break;
+        }
 
         return query;
     }

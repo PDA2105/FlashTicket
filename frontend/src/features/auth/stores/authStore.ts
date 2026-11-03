@@ -16,11 +16,59 @@ const extractRoleFromToken = (token: string): string => {
   }
 };
 
+// Khôi phục đồng bộ ngay khi load store vào RAM để chống race-condition làm mất phiên khi F5 reload
+const getInitialAuthState = (): {
+  user: User | null;
+  token: string | null;
+  isAuthenticated: boolean;
+  role: string | null;
+} => {
+  try {
+    const storedToken = localStorage.getItem('accessToken');
+    const storedUser = localStorage.getItem('user');
+
+    if (storedToken && storedUser) {
+      // Kiểm tra xem token đã hết hạn hay chưa
+      const decoded = jwtDecode<DecodedJwtToken>(storedToken);
+      const currentTime = Date.now() / 1000;
+
+      if (!decoded.exp || decoded.exp >= currentTime) {
+        const parsedUser: User = JSON.parse(storedUser);
+        const role = parsedUser.role || extractRoleFromToken(storedToken);
+
+        return {
+          user: parsedUser,
+          token: storedToken,
+          isAuthenticated: true,
+          role,
+        };
+      } else {
+        // Token đã hết hạn
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('user');
+      }
+    }
+  } catch (error) {
+    console.error('Lỗi khi khôi phục trạng thái đăng nhập:', error);
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('user');
+  }
+
+  return {
+    user: null,
+    token: null,
+    isAuthenticated: false,
+    role: null,
+  };
+};
+
+const initialAuth = getInitialAuthState();
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
-  token: null,
-  isAuthenticated: false,
-  role: null,
+  user: initialAuth.user,
+  token: initialAuth.token,
+  isAuthenticated: initialAuth.isAuthenticated,
+  role: initialAuth.role,
 
   // Hành động Đăng nhập: Lưu token, user vào state và localStorage
   login: (authData: AuthResponse) => {
@@ -58,38 +106,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   // Tự động phục hồi state khi người dùng F5 tải lại trang
   initializeAuth: () => {
-    try {
-      const storedToken = localStorage.getItem('accessToken');
-      const storedUser = localStorage.getItem('user');
-
-      if (storedToken && storedUser) {
-        // Kiểm tra xem token đã hết hạn hay chưa
-        const decoded = jwtDecode<DecodedJwtToken>(storedToken);
-        const currentTime = Date.now() / 1000;
-
-        if (decoded.exp && decoded.exp < currentTime) {
-          // Token đã hết hạn -> tự động đăng xuất
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('user');
-          set({ user: null, token: null, isAuthenticated: false, role: null });
-          return;
-        }
-
-        const parsedUser: User = JSON.parse(storedUser);
-        const role = parsedUser.role || extractRoleFromToken(storedToken);
-
-        set({
-          user: parsedUser,
-          token: storedToken,
-          isAuthenticated: true,
-          role,
-        });
-      }
-    } catch (error) {
-      console.error('Lỗi khi khôi phục trạng thái đăng nhập:', error);
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('user');
-    }
+    const current = getInitialAuthState();
+    set(current);
   },
 }));
-

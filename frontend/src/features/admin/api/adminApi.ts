@@ -1,0 +1,52 @@
+import { axiosClient } from '../../../api/axiosClient';
+import type {
+  FinanceReportResponse,
+  CreateEventPayload,
+  UpdateEventPayload,
+} from '../types/admin.types';
+import type { EventDetailDto } from '../../events/types/event.types';
+
+export const adminApi = {
+  /**
+   * Lấy báo cáo tài chính, doanh thu và chiết khấu (GET /api/admin/reports/finance)
+   */
+  getFinanceReport: async (commissionRate = 0.05): Promise<FinanceReportResponse> => {
+    const response = await axiosClient.get<unknown, FinanceReportResponse>(
+      '/admin/reports/finance',
+      {
+        params: { commissionRate },
+      }
+    );
+    return response;
+  },
+
+  /**
+   * Tạo sự kiện mới kèm các hạng vé (POST /api/events)
+   */
+  createEvent: async (payload: CreateEventPayload): Promise<EventDetailDto> => {
+    const response = await axiosClient.post<unknown, { message: string; data: EventDetailDto }>(
+      '/events',
+      payload
+    );
+    return response.data || (response as unknown as EventDetailDto);
+  },
+
+  /**
+   * Cập nhật thông tin sự kiện (PUT /api/events/{id})
+   */
+  updateEvent: async (id: string, payload: UpdateEventPayload): Promise<EventDetailDto> => {
+    const response = await axiosClient.put<unknown, { message: string; data: EventDetailDto }>(
+      `/events/${id}`,
+      payload
+    );
+    return response.data || (response as unknown as EventDetailDto);
+  },
+
+  /**
+   * Xóa mềm sự kiện (DELETE /api/events/{id})
+   */
+  deleteEvent: async (id: string): Promise<void> => {
+    await axiosClient.delete(`/events/${id}`);
+  },
+};
+

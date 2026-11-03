@@ -20,11 +20,18 @@ public class UpdateEventRequestValidator : AbstractValidator<UpdateEventRequest>
             .MaximumLength(1000).WithMessage("Mô tả không được vượt quá 1000 ký tự.");
 
         RuleFor(x => x.StartTime)
-            .NotEmpty().WithMessage("Thời gian bắt đầu không được để trống.")
-            .GreaterThan(DateTime.UtcNow).WithMessage("Thời gian bắt đầu phải lớn hơn thời gian hiện tại.");
+            .NotEmpty().WithMessage("Thời gian bắt đầu không được để trống.");
 
         RuleFor(x => x.EndTime)
             .NotEmpty().WithMessage("Thời gian kết thúc không được để trống.")
             .GreaterThan(x => x.StartTime).WithMessage("Thời gian kết thúc phải diễn ra sau thời gian bắt đầu.");
+
+        When(x => x.Tickets != null, () =>
+        {
+            RuleForEach(x => x.Tickets).ChildRules(ticket =>
+            {
+                ticket.RuleFor(t => t.Price).GreaterThanOrEqualTo(0).WithMessage("Đơn giá vé không được nhỏ hơn 0.");
+            });
+        });
     }
 }

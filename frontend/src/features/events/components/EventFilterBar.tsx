@@ -4,8 +4,8 @@ import { Search, ArrowUpDown, DollarSign, RotateCcw } from 'lucide-react';
 import { useDebounce } from '../../../hooks/useDebounce';
 
 const SORT_OPTIONS = [
-  { label: 'Sắp diễn ra nhất', value: 'startdate_asc' },
   { label: 'Mới đăng tải gần đây', value: 'createdat_desc' },
+  { label: 'Sắp diễn ra nhất', value: 'startdate_asc' },
   { label: 'Giá vé: Thấp đến Cao', value: 'price_asc' },
   { label: 'Giá vé: Cao đến Thấp', value: 'price_desc' },
 ];
@@ -15,7 +15,7 @@ export const EventFilterBar: React.FC = () => {
 
   // Đọc trạng thái ban đầu từ URL Search Params
   const initialSearch = searchParams.get('searchTerm') || '';
-  const initialSortBy = searchParams.get('sortBy') || 'startdate_asc';
+  const initialSortBy = searchParams.get('sortBy') || 'createdat_desc';
   const initialMinPrice = searchParams.get('minPrice') || '';
   const initialMaxPrice = searchParams.get('maxPrice') || '';
 
@@ -83,7 +83,7 @@ export const EventFilterBar: React.FC = () => {
   // Xóa toàn bộ bộ lọc
   const handleResetFilters = () => {
     setSearchTerm('');
-    setSortBy('startdate_asc');
+    setSortBy('createdat_desc');
     setMinPrice('');
     setMaxPrice('');
     setSearchParams({});
@@ -91,7 +91,7 @@ export const EventFilterBar: React.FC = () => {
 
   const hasActiveFilters = Boolean(
     searchParams.get('searchTerm') ||
-    (searchParams.get('sortBy') && searchParams.get('sortBy') !== 'startdate_asc') ||
+    (searchParams.get('sortBy') && searchParams.get('sortBy') !== 'createdat_desc') ||
     searchParams.get('minPrice') ||
     searchParams.get('maxPrice')
   );

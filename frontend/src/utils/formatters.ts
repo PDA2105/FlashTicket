@@ -1,0 +1,161 @@
+/**
+ * Tiện ích định dạng tiền tệ, thời gian và xử lý ảnh sự kiện chuẩn Việt Nam
+ * Tôn trọng nguyên tắc DRY từ Master Rulebook
+ */
+
+export const DEFAULT_EVENT_IMAGE =
+  'https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=1200&q=85';
+
+/**
+ * Phân tích chuỗi ngày ISO an toàn, đảm bảo nếu chuỗi từ server thiếu hậu tố 'Z'
+ * thì vẫn luôn được trình duyệt hiểu đúng là múi giờ UTC thay vì Local Time.
+ */
+export const parseUtcDate = (dateInput?: string | Date): Date => {
+  if (!dateInput) return new Date();
+  if (dateInput instanceof Date) return dateInput;
+  let str = dateInput.trim();
+  if (str.includes('T') && !str.endsWith('Z') && !/[+-]\d{2}(:\d{2})?$/.test(str)) {
+    str += 'Z';
+  }
+  const date = new Date(str);
+  return isNaN(date.getTime()) ? new Date() : date;
+};
+
+/**
+ * Định dạng số tiền sang chuẩn Việt Nam Đồng (VND)
+ * Ví dụ: 150000 -> "150.000 ₫"
+ */
+export const formatCurrency = (amount?: number | null): string => {
+  if (typeof amount !== 'number' || isNaN(amount)) {
+    return '0 ₫';
+  }
+  return new Intl.NumberFormat('vi-VN', {
+    style: 'currency',
+    currency: 'VND',
+  }).format(amount);
+};
+
+/**
+ * Định dạng ngày giờ chi tiết
+ * Ví dụ: "19:30, 25/12/2026"
+ */
+export const formatDateTime = (dateString?: string | Date): string => {
+  if (!dateString) return '--';
+  try {
+    const date = parseUtcDate(dateString);
+    return new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    return typeof dateString === 'string' ? dateString : '--';
+  }
+};
+
+/**
+ * Định dạng ngày giờ cho sự kiện kèm thứ
+ * Ví dụ: "Th 7, 25/12/2026 - 19:30"
+ */
+export const formatEventDate = (dateString?: string | Date): string => {
+  if (!dateString) return '--';
+  try {
+    const date = parseUtcDate(dateString);
+    return new Intl.DateTimeFormat('vi-VN', {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(date);
+  } catch {
+    return typeof dateString === 'string' ? dateString : '--';
+  }
+};
+
+/**
+ * Bóc tách đường dẫn ảnh được nhúng trong mô tả sự kiện (nếu có)
+ */
+export const extractEventImage = (description?: string, fallback = DEFAULT_EVENT_IMAGE): string => {
+  if (!description) return fallback;
+  const match = description.match(/\[IMAGE:(.*?)\]/);
+  if (match && match[1] && match[1].trim()) {
+    return match[1].trim();
+  }
+  return fallback;
+};
+
+/**
+ * Trả về nội dung mô tả thuần túy sau khi đã loại bỏ thẻ [IMAGE:...]
+ */
+export const getCleanDescription = (description?: string): string => {
+  if (!description) return '';
+  return description.replace(/\[IMAGE:.*?\]\n?/, '').trim();
+};
+
+/**
+ * Nhúng URL ảnh vào đầu mô tả sự kiện để lưu trữ an toàn trong DB
+ */
+export const embedEventImage = (imageUrl: string, description: string): string => {
+  const clean = getCleanDescription(description);
+  if (!imageUrl.trim()) return clean;
+  return `[IMAGE:${imageUrl.trim()}]\n${clean}`;
+};
+
+export type EventLifecycleStatus = 'UPCOMING' | 'HAPPENING' | 'ENDED';
+
+export interface EventStatusInfo {
+  status: EventLifecycleStatus;
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+}
+
+/**
+ * Xác định trạng thái vòng đời của sự kiện dựa trên StartTime và EndTime so với thời điểm hiện tại
+ */
+export const getEventStatus = (
+  startTime?: string | Date,
+  endTime?: string | Date
+): EventStatusInfo => {
+  if (!startTime) {
+    return {
+      status: 'UPCOMING',
+      label: 'Sắp diễn ra',
+      badgeClass: 'bg-[#EAFBF2] text-[#2DC275] border border-[#BBF7D0]',
+      dotClass: 'bg-[#2DC275]',
+    };
+  }
+
+  const now = new Date();
+  const start = parseUtcDate(startTime);
+  const end = endTime ? parseUtcDate(endTime) : new Date(start.getTime() + 4 * 60 * 60 * 1000);
+
+  if (now > end) {
+    return {
+      status: 'ENDED',
+      label: 'Đã kết thúc',
+      badgeClass: 'bg-[#F4F4F5] text-[#71717A] border border-[#E4E4E7]',
+      dotClass: 'bg-[#A1A1AA]',
+    };
+  }
+
+  if (now >= start && now <= end) {
+    return {
+      status: 'HAPPENING',
+      label: 'Đang diễn ra',
+      badgeClass: 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]',
+      dotClass: 'bg-[#DC2626] animate-pulse',
+    };
+  }
+
+  return {
+    status: 'UPCOMING',
+    label: 'Sắp diễn ra',
+    badgeClass: 'bg-[#EAFBF2] text-[#2DC275] border border-[#BBF7D0]',
+    dotClass: 'bg-[#2DC275]',
+  };
+};

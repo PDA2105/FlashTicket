@@ -23,7 +23,8 @@ public class EventMappingProfile : Profile
             .ForMember(dest => dest.Tickets, opt => opt.MapFrom(src => src.Tickets));
 
         CreateMap<Event, EventSummaryResponse>()
-            .ForMember(dest => dest.MinPrice, opt => opt.MapFrom(src => src.Tickets.Min(t => (decimal?)t.Price)));
+            .ForMember(dest => dest.MinPrice, opt => opt.MapFrom(src => 
+                src.Tickets.Any() ? src.Tickets.Min(t => (decimal?)t.Price) : 0));
 
         CreateMap<Ticket, TicketResponse>();
     }

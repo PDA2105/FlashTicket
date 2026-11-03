@@ -1,19 +1,41 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { AppRoutes } from './routes/AppRoutes';
 import { useAuthStore } from './features/auth/stores/authStore';
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
 
   useEffect(() => {
     // Tự động kiểm tra và phục hồi phiên làm việc từ localStorage khi load ứng dụng
     initializeAuth();
   }, [initializeAuth]);
 
+  if (isAdminRoute) {
+    return (
+      <div className="min-h-screen bg-[#F4F4F5] text-[#18181B] font-sans antialiased">
+        <AppRoutes />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F7F7F7] text-[#18181B] font-sans antialiased">
+      <Navbar />
+      <main className="flex-1">
+        <AppRoutes />
+      </main>
+      <Footer />
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
   return (
     <BrowserRouter>
       {/* Toast Notification Container theo chuẩn màu sắc tối giản */}
@@ -44,14 +66,7 @@ export const App: React.FC = () => {
           },
         }}
       />
-
-      <div className="min-h-screen flex flex-col bg-[#F7F7F7] text-[#18181B] font-sans antialiased">
-        <Navbar />
-        <main className="flex-1">
-          <AppRoutes />
-        </main>
-        <Footer />
-      </div>
+      <AppContent />
     </BrowserRouter>
   );
 };
