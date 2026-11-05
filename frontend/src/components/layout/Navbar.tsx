@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Ticket, Search, LogIn, UserPlus, MapPin, User, LogOut, PackageCheck, Shield } from 'lucide-react';
+import { Ticket, Search, LogIn, UserPlus, User, LogOut, PackageCheck, Shield, Tag } from 'lucide-react';
 import { useAuthStore } from '../../features/auth/stores/authStore';
 
 export const Navbar: React.FC = () => {
@@ -52,18 +52,27 @@ export const Navbar: React.FC = () => {
 
         {/* Địa điểm & Navigation */}
         <div className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#71717A]">
-          <div className="flex items-center gap-1.5 hover:text-[#18181B] cursor-pointer transition-colors">
-            <MapPin className="w-4 h-4 text-[#2DC275]" />
-            <span>TP. Hồ Chí Minh</span>
-          </div>
           <Link to="/" className="hover:text-[#18181B] transition-colors">
             Khám phá sự kiện
           </Link>
+          <Link
+            to="/resale-tickets"
+            className="hover:text-[#18181B] transition-colors flex items-center gap-1 font-semibold text-[#D97706] hover:text-[#B45309]"
+          >
+            <Tag className="w-4 h-4 text-[#D97706]" />
+            <span>Vé bán lại</span>
+          </Link>
           {isAuthenticated && (
-            <Link to="/my-orders" className="hover:text-[#18181B] transition-colors flex items-center gap-1">
-              <PackageCheck className="w-4 h-4 text-[#2DC275]" />
-              <span>Vé của tôi</span>
-            </Link>
+            <>
+              <Link to="/my-tickets" className="hover:text-[#18181B] transition-colors flex items-center gap-1 font-semibold">
+                <Ticket className="w-4 h-4 text-[#2DC275]" />
+                <span>Vé của tôi</span>
+              </Link>
+              <Link to="/my-orders" className="hover:text-[#18181B] transition-colors flex items-center gap-1">
+                <PackageCheck className="w-4 h-4 text-[#71717A]" />
+                <span>Đơn hàng</span>
+              </Link>
+            </>
           )}
         </div>
 

@@ -12,5 +12,13 @@ public interface IReportService
     Task<FinanceReportResponse> GetFinanceReportAsync(
         decimal commissionRate = 0.05m, 
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Thống kê vận hành chi tiết của một sự kiện theo ngày: Vé mua mới, Vé check-in, Vé bán lại
+    /// </summary>
+    Task<EventTicketOperationsResponse> GetEventTicketOperationsAsync(
+        Guid eventId,
+        EventTicketOperationsFilterRequest filter,
+        CancellationToken cancellationToken = default);
 }
 

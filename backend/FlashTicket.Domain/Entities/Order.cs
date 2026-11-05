@@ -43,6 +43,34 @@ public class Order
     }
 
     /// <summary>
+    /// Domain Method: Chuyển trạng thái đơn hàng sang Paid (Đã thanh toán thành công)
+    /// </summary>
+    public void CompletePayment()
+    {
+        if (Status == OrderStatus.Paid)
+        {
+            throw new InvalidOperationException("Đơn hàng này đã được thanh toán thành công trước đó.");
+        }
+
+        if (Status == OrderStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Không thể thanh toán đơn hàng đã bị hủy.");
+        }
+
+        if (Status == OrderStatus.Expired)
+        {
+            throw new InvalidOperationException("Đơn hàng đã quá thời hạn giữ chỗ 15 phút.");
+        }
+
+        if (Status != OrderStatus.Pending)
+        {
+            throw new InvalidOperationException($"Chỉ đơn hàng ở trạng thái Chờ thanh toán (Pending) mới có thể xác nhận thanh toán. Trạng thái hiện tại: {Status}.");
+        }
+
+        Status = OrderStatus.Paid;
+    }
+
+    /// <summary>
     /// Domain Method: Chuyển trạng thái đơn hàng sang Expired (Quá hạn thanh toán)
     /// </summary>
     public void MarkAsExpired()

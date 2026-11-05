@@ -116,4 +116,30 @@ public class OrdersController : ControllerBase
         var response = await _orderService.CancelOrderAsync(id, userId, isAdmin, request, cancellationToken);
         return Ok(response);
     }
+
+    /// <summary>
+    /// Endpoint Xác nhận thanh toán đơn hàng (Chuyển trạng thái sang Paid)
+    /// </summary>
+    [HttpPost("{id:guid}/pay")]
+    [Authorize]
+    [ProducesResponseType(typeof(OrderResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ProcessPayment(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (string.IsNullOrEmpty(userIdClaim))
+        {
+            return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
+        }
+
+        var userId = Guid.Parse(userIdClaim);
+        var isAdmin = User.IsInRole("Admin");
+
+        var response = await _orderService.ProcessPaymentAsync(id, userId, isAdmin, cancellationToken);
+        return Ok(response);
+    }
 }

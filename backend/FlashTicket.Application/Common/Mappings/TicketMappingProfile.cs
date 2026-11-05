@@ -20,6 +20,10 @@ public class TicketMappingProfile : Profile
             .ForMember(dest => dest.OwnerId, opt => opt.MapFrom(src => src.UserId))
             .ForMember(dest => dest.OwnerName, opt => opt.MapFrom(src => src.User != null ? src.User.Name : string.Empty))
             .ForMember(dest => dest.TicketTypeName, opt => opt.MapFrom(src => src.Ticket != null ? src.Ticket.TicketType : string.Empty))
-            .ForMember(dest => dest.EventTitle, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.Title : string.Empty));
+            .ForMember(dest => dest.Price, opt => opt.MapFrom(src => src.Ticket != null ? src.Ticket.Price : 0))
+            .ForMember(dest => dest.EventTitle, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.Title : string.Empty))
+            .ForMember(dest => dest.EventLocation, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.Location : string.Empty))
+            .ForMember(dest => dest.EventStartTime, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.StartTime : (DateTime?)null))
+            .ForMember(dest => dest.EventEndTime, opt => opt.MapFrom(src => src.Ticket != null && src.Ticket.Event != null ? src.Ticket.Event.EndTime : (DateTime?)null));
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FlashTicket.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/tickets")]
 public class TicketsController : ControllerBase
 {
     private readonly ITicketService _ticketService;
@@ -19,6 +20,52 @@ public class TicketsController : ControllerBase
     public TicketsController(ITicketService ticketService)
     {
         _ticketService = ticketService;
+    }
+
+    /// <summary>
+    /// Endpoint Lấy danh sách toàn bộ vé điện tử của người dùng hiện tại
+    /// </summary>
+    [HttpGet("my-tickets")]
+    [Authorize]
+    [ProducesResponseType(typeof(List<TicketItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GetMyTickets(CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (string.IsNullOrEmpty(userIdClaim))
+        {
+            return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
+        }
+
+        var userId = Guid.Parse(userIdClaim);
+        var result = await _ticketService.GetMyTicketsAsync(userId, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Endpoint Lấy danh sách vé điện tử thuộc một đơn hàng cụ thể
+    /// </summary>
+    [HttpGet("order/{orderId:guid}")]
+    [Authorize]
+    [ProducesResponseType(typeof(List<TicketItemResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetTicketsByOrder(
+        [FromRoute] Guid orderId, 
+        CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (string.IsNullOrEmpty(userIdClaim))
+        {
+            return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
+        }
+
+        var userId = Guid.Parse(userIdClaim);
+        var isAdmin = User.IsInRole("Admin");
+
+        var result = await _ticketService.GetTicketsByOrderIdAsync(orderId, userId, isAdmin, cancellationToken);
+        return Ok(result);
     }
 
     /// <summary>
@@ -35,7 +82,7 @@ public class TicketsController : ControllerBase
         [FromBody] TransferTicketRequest request, 
         CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
         if (string.IsNullOrEmpty(userIdClaim))
         {
             return Unauthorized(new { Message = "Không tìm thấy thông tin người dùng trong Token." });
@@ -44,6 +91,22 @@ public class TicketsController : ControllerBase
         var currentUserId = Guid.Parse(userIdClaim);
 
         var result = await _ticketService.TransferTicketAsync(currentUserId, request, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Endpoint Soát vé / Đổi vé cứng tại cổng bằng cách quét mã QR Code Token
+    /// </summary>
+    [HttpPost("check-in")]
+    [Authorize]
+    [ProducesResponseType(typeof(CheckInTicketResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CheckInTicket(
+        [FromBody] CheckInTicketRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _ticketService.CheckInTicketAsync(request, cancellationToken);
         return Ok(result);
     }
 }

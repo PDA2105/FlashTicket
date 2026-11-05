@@ -4,6 +4,9 @@ import { HomePage } from '../features/events/pages/HomePage';
 import { EventDetailPage } from '../features/events/pages/EventDetailPage';
 import { MyOrdersPage } from '../features/orders/pages/MyOrdersPage';
 import { OrderDetailPage } from '../features/orders/pages/OrderDetailPage';
+import { MyTicketsPage } from '../features/tickets/pages/MyTicketsPage';
+import { ResaleMarketPage } from '../features/resale/pages/ResaleMarketPage';
+import { ResaleEventDetailPage } from '../features/resale/pages/ResaleEventDetailPage';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { RegisterPage } from '../features/auth/pages/RegisterPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
@@ -12,6 +15,7 @@ import { ProtectedRoute } from '../components/common/ProtectedRoute';
 import { AdminLayout } from '../features/admin/components/AdminLayout';
 import { AdminDashboardPage } from '../features/admin/pages/AdminDashboardPage';
 import { AdminEventsPage } from '../features/admin/pages/AdminEventsPage';
+import { AdminEventTicketsPage } from '../features/admin/pages/AdminEventTicketsPage';
 import { AdminFinancePage } from '../features/admin/pages/AdminFinancePage';
 import { CreditCard } from 'lucide-react';
 
@@ -22,6 +26,10 @@ export const AppRoutes: React.FC = () => {
       {/* 1. Tuyến đường Công khai (Public Routes)                 */}
       {/* ======================================================== */}
       <Route path="/" element={<HomePage />} />
+      <Route path="/resale-tickets" element={<ResaleMarketPage />} />
+      <Route path="/resale-tickets/:eventId" element={<ResaleEventDetailPage />} />
+      <Route path="/resale-ticket" element={<Navigate to="/resale-tickets" replace />} />
+      <Route path="/resale-ticket/:eventId" element={<ResaleEventDetailPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -33,6 +41,7 @@ export const AppRoutes: React.FC = () => {
       {/* ======================================================== */}
       <Route element={<ProtectedRoute allowedRoles={['Customer', 'Admin']} />}>
         <Route path="/my-orders" element={<MyOrdersPage />} />
+        <Route path="/my-tickets" element={<MyTicketsPage />} />
         <Route path="/orders/:orderId" element={<OrderDetailPage />} />
         <Route path="/orders/:id" element={<OrderDetailPage />} />
         <Route
@@ -61,6 +70,7 @@ export const AppRoutes: React.FC = () => {
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
           <Route path="events" element={<AdminEventsPage />} />
+          <Route path="events/:eventId/tickets" element={<AdminEventTicketsPage />} />
           <Route path="finance" element={<AdminFinancePage />} />
         </Route>
       </Route>

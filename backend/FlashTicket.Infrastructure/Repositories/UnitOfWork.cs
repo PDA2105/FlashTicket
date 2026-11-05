@@ -17,6 +17,7 @@ public class UnitOfWork : IUnitOfWork
     private IOrderRepository? _orders;
     private ITicketItemRepository? _ticketItems;
     private ITicketTransferHistoryRepository? _ticketTransferHistories;
+    private ITicketResaleRepository? _ticketResales;
 
     public UnitOfWork(FlashTicketDbContext context)
     {
@@ -40,6 +41,9 @@ public class UnitOfWork : IUnitOfWork
 
     public ITicketTransferHistoryRepository TicketTransferHistories
         => _ticketTransferHistories ??= new TicketTransferHistoryRepository(_context);
+
+    public ITicketResaleRepository TicketResales
+        => _ticketResales ??= new TicketResaleRepository(_context);
 
     public IDbContextTransaction? CurrentTransaction => _currentTransaction;
 

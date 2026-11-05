@@ -31,6 +31,15 @@ public interface IOrderService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Xác nhận thanh toán thành công cho đơn hàng (chuyển sang trạng thái Paid)
+    /// </summary>
+    Task<OrderResponse> ProcessPaymentAsync(
+        Guid orderId,
+        Guid userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lấy danh sách đơn hàng cá nhân của người dùng có hỗ trợ phân trang và sắp xếp động
     /// </summary>
     Task<PagedResult<OrderResponse>> GetMyOrdersAsync(

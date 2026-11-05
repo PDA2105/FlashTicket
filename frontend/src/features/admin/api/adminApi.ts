@@ -4,6 +4,10 @@ import type {
   CreateEventPayload,
   UpdateEventPayload,
 } from '../types/admin.types';
+import type {
+  EventTicketOperationsResponse,
+  EventTicketOperationsFilterRequest,
+} from '../types/adminTicket.types';
 import type { EventDetailDto } from '../../events/types/event.types';
 
 export const adminApi = {
@@ -47,6 +51,20 @@ export const adminApi = {
    */
   deleteEvent: async (id: string): Promise<void> => {
     await axiosClient.delete(`/events/${id}`);
+  },
+
+  /**
+   * Lấy báo cáo vận hành vé chi tiết của sự kiện theo ngày (GET /api/admin/reports/events/{eventId}/ticket-operations)
+   */
+  getEventTicketOperations: async (
+    eventId: string,
+    params?: EventTicketOperationsFilterRequest
+  ): Promise<EventTicketOperationsResponse> => {
+    const response = await axiosClient.get<unknown, EventTicketOperationsResponse>(
+      `/admin/reports/events/${eventId}/ticket-operations`,
+      { params }
+    );
+    return response;
   },
 };
 

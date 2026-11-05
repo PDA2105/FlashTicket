@@ -59,6 +59,7 @@ builder.Services.AddScoped<ITicketService, TicketService>();
 builder.Services.AddScoped<IEventService, EventService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IResaleTicketService, ResaleTicketService>();
 
 // Đăng ký Background Worker chạy ngầm định kỳ
 builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();

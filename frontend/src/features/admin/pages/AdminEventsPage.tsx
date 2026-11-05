@@ -10,6 +10,7 @@ import {
   MapPin,
   Clock,
   RefreshCw,
+  Ticket,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { eventApi } from '../../events/api/eventApi';
@@ -221,6 +222,14 @@ export const AdminEventsPage: React.FC = () => {
                       {/* Cột Thao Tác */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          <Link
+                            to={`/admin/events/${event.id}/tickets`}
+                            title="Vận hành & Đối soát vé theo ngày"
+                            className="p-1.5 rounded-md text-[#2DC275] hover:bg-[#EAFBF2] transition-colors inline-flex items-center"
+                          >
+                            <Ticket className="w-4 h-4" />
+                          </Link>
+
                           <Link
                             to={`/events/${event.id}`}
                             target="_blank"

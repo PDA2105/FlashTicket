@@ -15,6 +15,7 @@ public interface IUnitOfWork : IDisposable
     IOrderRepository Orders { get; }
     ITicketItemRepository TicketItems { get; }
     ITicketTransferHistoryRepository TicketTransferHistories { get; }
+    ITicketResaleRepository TicketResales { get; }
 
     // Quản lý Explicit Transactions
     Task BeginTransactionAsync(CancellationToken cancellationToken = default);

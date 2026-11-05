@@ -248,6 +248,49 @@ public class OrderService : IOrderService
         }
     }
 
+    public async Task<OrderResponse> ProcessPaymentAsync(
+        Guid orderId,
+        Guid userId,
+        bool isAdmin,
+        CancellationToken cancellationToken = default)
+    {
+        // 1. Lấy thông tin đơn hàng kèm chi tiết
+        var order = await _unitOfWork.Orders.GetByIdWithDetailsAsync(orderId, cancellationToken);
+        if (order == null)
+        {
+            throw new NotFoundException("Order", orderId);
+        }
+
+        // 2. Kiểm tra quyền sở hữu (Customer chỉ thanh toán đơn của mình, Admin có thể hỗ trợ thanh toán)
+        if (!isAdmin && order.UserId != userId)
+        {
+            throw new ForbiddenException("Bạn không có quyền thanh toán đơn hàng của người dùng khác.");
+        }
+
+        // 3. Kiểm tra thời hạn giữ chỗ 15 phút
+        var expireTime = order.CreatedAt.AddMinutes(15);
+        if (DateTime.UtcNow > expireTime && order.Status == OrderStatus.Pending)
+        {
+            throw new BadRequestException("Thời hạn giữ vé 15 phút của đơn hàng đã kết thúc. Vui lòng đặt vé lại.");
+        }
+
+        // 4. Chuyển trạng thái sang Paid bằng Rich Domain Model method
+        order.CompletePayment();
+
+        // 5. Lưu trạng thái xuống cơ sở dữ liệu
+        _unitOfWork.Orders.Update(order);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Đơn hàng #{OrderId} của User #{UserId} đã thanh toán thành công lúc {Time}.", order.Id, userId, DateTime.UtcNow);
+
+        var response = _mapper.Map<OrderResponse>(order);
+        if (order.User != null)
+        {
+            response.UserName = order.User.Name;
+        }
+        return response;
+    }
+
     public async Task<PagedResult<OrderResponse>> GetMyOrdersAsync(
         Guid userId,
         PaginationParams paginationParams,

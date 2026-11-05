@@ -27,4 +27,40 @@ public class TicketItemRepository : GenericRepository<TicketItem>, ITicketItemRe
                 .ThenInclude(tk => tk.Event)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
     }
+
+    public async Task<List<TicketItem>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(t => t.User)
+            .Include(t => t.Order)
+            .Include(t => t.Ticket)
+                .ThenInclude(tk => tk.Event)
+            .Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<TicketItem>> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(t => t.User)
+            .Include(t => t.Order)
+            .Include(t => t.Ticket)
+                .ThenInclude(tk => tk.Event)
+            .Where(t => t.OrderId == orderId)
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<TicketItem?> GetByQrCodeTokenAsync(string qrCodeToken, CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .Include(t => t.User)
+            .Include(t => t.Order)
+            .Include(t => t.Ticket)
+                .ThenInclude(tk => tk.Event)
+            .FirstOrDefaultAsync(t => t.QrCodeToken == qrCodeToken, cancellationToken);
+    }
 }

@@ -41,5 +41,13 @@ export const orderApi = {
     const response = await axiosClient.post<unknown, OrderResponse>(`/orders/${id}/cancel`, data);
     return response;
   },
+
+  /**
+   * Xác nhận thanh toán thành công đơn hàng (POST /api/orders/{id}/pay)
+   */
+  payOrder: async (id: string): Promise<OrderResponse> => {
+    const response = await axiosClient.post<unknown, OrderResponse>(`/orders/${id}/pay`);
+    return response;
+  },
 };
 

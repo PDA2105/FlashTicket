@@ -12,6 +12,8 @@ public class TicketItem
     public int TransferCount { get; private set; } = 0;
     public int MaxAllowedTransfers { get; set; } = 2; // Khống chế tối đa 2 lần chuyển nhượng (Chống Phe vé)
     public bool IsUsed { get; set; } = false;
+    public DateTime? UsedAt { get; private set; }
+    public bool IsListedForResale { get; private set; } = false;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Navigation Properties
@@ -61,5 +63,61 @@ public class TicketItem
         UserId = newUserId;
         QrCodeToken = Guid.NewGuid().ToString();
         TransferCount += 1;
+        IsListedForResale = false;
+    }
+
+    /// <summary>
+    /// Domain Method: Đánh dấu vé đang được niêm yết bán trên sàn Resale
+    /// </summary>
+    public void MarkAsListedForResale()
+    {
+        if (IsUsed)
+        {
+            throw new InvalidOperationException("Vé này đã được sử dụng hoặc đổi vé cứng, không thể đăng bán lại.");
+        }
+
+        if (IsListedForResale)
+        {
+            throw new InvalidOperationException("Vé này hiện đang được niêm yết trên sàn bán lại.");
+        }
+
+        if (TransferCount >= MaxAllowedTransfers)
+        {
+            throw new InvalidOperationException($"Vé này đã đạt giới hạn chuyển nhượng tối đa ({MaxAllowedTransfers} lần) để phòng chống phe vé.");
+        }
+
+        IsListedForResale = true;
+    }
+
+    /// <summary>
+    /// Domain Method: Hủy niêm yết bán vé trên sàn Resale
+    /// </summary>
+    public void CancelResaleListing()
+    {
+        if (!IsListedForResale)
+        {
+            throw new InvalidOperationException("Vé này không nằm trong danh sách đăng bán lại.");
+        }
+
+        IsListedForResale = false;
+    }
+
+    /// <summary>
+    /// Domain Method: Soát vé / Đổi vé cứng (Check-in)
+    /// </summary>
+    public void MarkAsUsed(DateTime? usedAt = null)
+    {
+        if (IsUsed)
+        {
+            throw new InvalidOperationException("Vé này đã được soát vé / đổi vé cứng trước đó.");
+        }
+
+        if (IsListedForResale)
+        {
+            throw new InvalidOperationException("Vé đang được niêm yết trên sàn Resale, không thể check-in.");
+        }
+
+        IsUsed = true;
+        UsedAt = usedAt ?? DateTime.UtcNow;
     }
 }

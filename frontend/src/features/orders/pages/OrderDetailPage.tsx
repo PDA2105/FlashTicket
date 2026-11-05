@@ -17,16 +17,22 @@ import { orderApi } from '../api/orderApi';
 import type { OrderResponse } from '../types/order.types';
 import { OrderCountdown } from '../components/OrderCountdown';
 import { CancelOrderModal } from '../components/CancelOrderModal';
+import { PaymentModal } from '../components/PaymentModal';
 import { formatCurrency, formatDateTime } from '../../../utils/formatters';
+import { ticketApi } from '../../tickets/api/ticketApi';
+import type { TicketItemResponse } from '../../tickets/types/ticket.types';
+import { ETicketCard } from '../../tickets/components/ETicketCard';
 
 export const OrderDetailPage: React.FC = () => {
   const { orderId, id } = useParams<{ orderId?: string; id?: string }>();
   const activeOrderId = orderId || id;
 
   const [order, setOrder] = useState<OrderResponse | null>(null);
+  const [orderTickets, setOrderTickets] = useState<TicketItemResponse[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState<boolean>(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState<boolean>(false);
 
   const fetchOrderDetail = useCallback(async () => {
     if (!activeOrderId) return;
@@ -46,6 +52,16 @@ export const OrderDetailPage: React.FC = () => {
   useEffect(() => {
     fetchOrderDetail();
   }, [fetchOrderDetail]);
+
+  // Tự động tải danh sách mã QR vé điện tử khi đơn hàng đã thanh toán thành công
+  useEffect(() => {
+    if (order?.status === 'Paid' && activeOrderId) {
+      ticketApi
+        .getTicketsByOrder(activeOrderId)
+        .then((data) => setOrderTickets(data))
+        .catch(() => {});
+    }
+  }, [order?.status, activeOrderId]);
 
   const handleCopyOrderId = () => {
     if (order?.orderId) {
@@ -295,7 +311,7 @@ export const OrderDetailPage: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => toast.success('Tính năng thanh toán trực tuyến (VNPAY / Momo) sẽ được kích hoạt ở module tiếp theo!')}
+                    onClick={() => setIsPaymentModalOpen(true)}
                     className="px-6 py-2.5 rounded-lg font-bold text-xs text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all active:scale-[0.98] flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <CreditCard className="w-4 h-4" />
@@ -323,7 +339,67 @@ export const OrderDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* 3. Danh sách Vé điện tử & Mã QR Check-in (Khi đơn hàng đã thanh toán thành công) */}
+        {order.status === 'Paid' && (
+          <div className="space-y-4 pt-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-[#000000] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#2DC275]" />
+                  Vé điện tử của bạn ({orderTickets.length} vé)
+                </h3>
+                <p className="text-xs text-[#71717A] mt-0.5">
+                  Xuất trình mã QR dưới đây tại quầy để đổi vé cứng hoặc check-in vào cửa sự kiện.
+                </p>
+              </div>
+
+              <Link
+                to="/my-tickets"
+                className="text-xs font-bold text-[#2DC275] hover:text-[#26AD67] transition-colors flex items-center gap-1"
+              >
+                <span>Xem tất cả trong ví</span>
+                <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
+              </Link>
+            </div>
+
+            {orderTickets.length === 0 ? (
+              <div className="p-8 text-center bg-white rounded-xl border border-[#E4E4E7] text-xs text-[#71717A]">
+                Đang chuẩn bị mã QR vé của bạn...
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {orderTickets.map((t) => (
+                  <ETicketCard
+                    key={t.id}
+                    ticket={t}
+                    onTicketUpdated={(updated) =>
+                      setOrderTickets((prev) =>
+                        prev.map((item) => (item.id === updated.id ? updated : item))
+                      )
+                    }
+                    onTicketTransferred={(transferredId) =>
+                      setOrderTickets((prev) =>
+                        prev.filter((item) => item.id !== transferredId)
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Modal thanh toán qua VietQR */}
+      <PaymentModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        order={order}
+        onSuccess={(updatedOrder) => {
+          setOrder(updatedOrder);
+        }}
+      />
 
       {/* Modal xác nhận hủy vé */}
       <CancelOrderModal

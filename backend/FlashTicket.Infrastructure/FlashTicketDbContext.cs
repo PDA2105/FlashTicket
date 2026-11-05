@@ -16,6 +16,7 @@ namespace FlashTicket.Infrastructure
         public DbSet<OrderDetail> OrderDetails { get; set; }
         public DbSet<TicketItem> TicketItems { get; set; }
         public DbSet<TicketTransferHistory> TicketTransferHistories { get; set; }
+        public DbSet<TicketResaleListing> TicketResaleListings { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -118,6 +119,7 @@ namespace FlashTicket.Infrastructure
                 entity.Property(ti => ti.TransferCount).IsRequired();
                 entity.Property(ti => ti.MaxAllowedTransfers).IsRequired();
                 entity.Property(ti => ti.IsUsed).IsRequired();
+                entity.Property(ti => ti.UsedAt).IsRequired(false);
                 entity.Property(ti => ti.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
 
                 entity.HasOne(ti => ti.Order)
@@ -160,6 +162,36 @@ namespace FlashTicket.Infrastructure
                     .WithMany()
                     .HasForeignKey(th => th.ToUserId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // 8. Cấu hình thực thể TicketResaleListing
+            modelBuilder.Entity<TicketResaleListing>(entity =>
+            {
+                entity.ToTable("TicketResaleListings");
+                entity.HasKey(rl => rl.Id);
+
+                entity.Property(rl => rl.OriginalPrice).HasColumnType("decimal(18,2)").IsRequired();
+                entity.Property(rl => rl.ResalePrice).HasColumnType("decimal(18,2)").IsRequired();
+                entity.Property(rl => rl.Status).IsRequired().HasMaxLength(20);
+                entity.Property(rl => rl.Note).HasMaxLength(500);
+                entity.Property(rl => rl.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+
+                entity.HasOne(rl => rl.TicketItem)
+                    .WithMany()
+                    .HasForeignKey(rl => rl.TicketItemId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(rl => rl.Seller)
+                    .WithMany()
+                    .HasForeignKey(rl => rl.SellerId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(rl => rl.Buyer)
+                    .WithMany()
+                    .HasForeignKey(rl => rl.BuyerId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(rl => rl.Status);
             });
 
         }
