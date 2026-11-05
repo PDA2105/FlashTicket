@@ -83,23 +83,15 @@ public class EventService : IEventService
             throw new BadRequestException("Không thể cập nhật sự kiện đã kết thúc trong quá khứ.");
         }
 
-        // 3. Nghiệp vụ: Chỉ cho phép chỉnh sửa giá tiền trong vòng 5 ngày trước khi sự kiện bắt đầu
+        // 3. Nghiệp vụ: Tuyệt đối không cho phép thay đổi đơn giá vé sau khi sự kiện đã tạo và mở bán
         if (request.Tickets != null && request.Tickets.Any())
         {
-            var daysUntilStart = (existingEvent.StartTime - utcNow).TotalDays;
-            bool isPriceEditable = daysUntilStart > 0 && daysUntilStart <= 5;
-
             foreach (var ticketReq in request.Tickets)
             {
                 var ticket = existingEvent.Tickets.FirstOrDefault(t => t.Id == ticketReq.Id);
                 if (ticket != null && ticket.Price != ticketReq.Price)
                 {
-                    if (!isPriceEditable)
-                    {
-                        throw new BadRequestException(
-                            $"Không thể thay đổi giá vé lúc này. Chỉ cho phép chỉnh sửa giá vé trong vòng 5 ngày trước khi sự kiện bắt đầu (Thời gian còn lại: {Math.Max(0, Math.Ceiling(daysUntilStart))} ngày).");
-                    }
-                    ticket.Price = ticketReq.Price;
+                    throw new BadRequestException("Không được phép thay đổi đơn giá vé của sự kiện sau khi đã phát hành nhằm bảo vệ quyền lợi công bằng cho những khách hàng đã mua trước đó.");
                 }
             }
         }

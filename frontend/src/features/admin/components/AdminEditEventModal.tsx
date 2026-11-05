@@ -122,25 +122,6 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
 
   if (!isOpen || !event) return null;
 
-  // Tính toán quy tắc nghiệp vụ: Chỉ cho phép chỉnh sửa giá trong vòng 5 ngày trước khi sự kiện bắt đầu
-  const startTimeDate = new Date(startTime || event.startTime);
-  const now = new Date();
-  const diffMs = startTimeDate.getTime() - now.getTime();
-  const daysUntilStart = diffMs / (1000 * 60 * 60 * 24);
-
-  // Điều kiện hợp lệ: Sự kiện chưa diễn ra (daysUntilStart > 0) VÀ thời gian còn lại <= 5 ngày
-  const isPriceEditable = daysUntilStart > 0 && daysUntilStart <= 5;
-
-  const handleTicketPriceChange = (index: number, newPrice: string) => {
-    if (!isPriceEditable) return;
-    const updated = [...tickets];
-    updated[index] = {
-      ...updated[index],
-      price: Math.max(0, Number(newPrice) || 0),
-    };
-    setTickets(updated);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -165,10 +146,6 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
         location: location.trim(),
         startTime: new Date(startTime).toISOString(),
         endTime: new Date(endTime).toISOString(),
-        // Nếu được phép sửa giá thì gửi danh sách vé đã chỉnh sửa giá
-        tickets: isPriceEditable
-          ? tickets.map((t) => ({ id: t.id, price: t.price }))
-          : undefined,
       });
 
       toast.success('Đã cập nhật thông tin sự kiện thành công!');
@@ -345,50 +322,26 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
             />
           </div>
 
-          {/* Khu vực Quản lý Giá Hạng Vé & Quy định 5 ngày */}
+          {/* Khu vực Các Hạng Vé (Đơn giá cố định không thể thay đổi) */}
           <div className="pt-2">
             <div className="flex items-center justify-between pb-2 border-b border-[#F4F4F5] mb-2.5">
               <label className="text-xs font-bold text-[#000000] uppercase tracking-wider flex items-center gap-1.5">
                 <Ticket className="w-4 h-4 text-[#2DC275]" />
                 Các hạng vé & Đơn giá
               </label>
-              <span className="text-[11px] font-medium text-[#71717A]">
-                {isPriceEditable ? (
-                  <span className="text-[#15803D] font-bold flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" /> Được phép chỉnh giá
-                  </span>
-                ) : (
-                  <span className="text-[#A1A1AA] flex items-center gap-1">
-                    <Lock className="w-3.5 h-3.5" /> Đã khóa giá
-                  </span>
-                )}
+              <span className="text-[11px] font-bold text-[#71717A] flex items-center gap-1 bg-[#F4F4F5] px-2 py-0.5 rounded-full border border-[#E4E4E7]">
+                <Lock className="w-3 h-3 text-[#71717A]" /> Đơn giá cố định
               </span>
             </div>
 
-            {/* Thông báo quy định chỉnh sửa giá */}
-            {isPriceEditable ? (
-              <div className="p-3 bg-[#EAFBF2] border border-[#BBF7D0] rounded-xl text-xs text-[#166534] flex items-start gap-2 mb-3">
-                <Sparkles className="w-4 h-4 text-[#2DC275] shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold">Đang trong thời hạn cho phép điều chỉnh giá vé:</span> Sự kiện còn{' '}
-                  <strong>{Math.max(1, Math.ceil(daysUntilStart))} ngày</strong> nữa sẽ diễn ra (dưới 5 ngày). Bạn có thể cập nhật lại đơn giá bên dưới.
-                </div>
+            {/* Thông báo quy định đơn giá cố định */}
+            <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl text-xs text-[#71717A] flex items-start gap-2.5 mb-3">
+              <AlertCircle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold text-[#18181B]">Không được phép thay đổi đơn giá vé:</span>{' '}
+                Theo quy định, đơn giá vé được cố định sau khi sự kiện đã tạo và mở bán nhằm đảm bảo tính minh bạch và bảo vệ quyền lợi công bằng cho những khách hàng đã mua vé trước đó.
               </div>
-            ) : (
-              <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl text-xs text-[#71717A] flex items-start gap-2 mb-3">
-                <AlertCircle className="w-4 h-4 text-[#71717A] shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-[#18181B]">Không được phép chỉnh sửa đơn giá:</span>{' '}
-                  {daysUntilStart > 5 ? (
-                    <>
-                      Theo quy định, chỉ được phép điều chỉnh giá vé trong vòng <strong>5 ngày</strong> trước khi sự kiện bắt đầu (Thời gian còn lại: <strong>{Math.ceil(daysUntilStart)} ngày</strong>).
-                    </>
-                  ) : (
-                    <>Sự kiện đã bắt đầu hoặc đã kết thúc, đơn giá vé được cố định vĩnh viễn.</>
-                  )}
-                </div>
-              </div>
-            )}
+            </div>
 
             {/* Danh sách các hạng vé */}
             {isLoadingTickets ? (
@@ -402,40 +355,24 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {tickets.map((t, idx) => (
+                {tickets.map((t) => (
                   <div
                     key={t.id}
-                    className="p-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] flex flex-col sm:flex-row items-center gap-3 justify-between"
+                    className="p-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] flex items-center justify-between"
                   >
-                    <div className="w-full sm:w-auto flex-1">
+                    <div>
                       <span className="text-xs font-bold text-[#000000] block">{t.ticketType}</span>
                       <span className="text-[10px] text-[#71717A]">
                         Tồn kho: {t.availableQuantity} / {t.totalQuantity} vé
                       </span>
                     </div>
 
-                    <div className="w-full sm:w-44">
-                      <div className="relative">
-                        <input
-                          type="number"
-                          min={0}
-                          step={1000}
-                          disabled={!isPriceEditable}
-                          value={t.price}
-                          onChange={(e) => handleTicketPriceChange(idx, e.target.value)}
-                          className={`w-full text-xs font-bold p-2 pr-8 rounded-lg border transition-colors ${
-                            isPriceEditable
-                              ? 'bg-white border-[#2DC275] focus:outline-hidden focus:ring-1 focus:ring-[#2DC275]'
-                              : 'bg-[#F4F4F5] border-[#E4E4E7] text-[#71717A] cursor-not-allowed select-none'
-                          }`}
-                        />
-                        {!isPriceEditable && (
-                          <Lock className="w-3.5 h-3.5 text-[#A1A1AA] absolute right-2.5 top-1/2 -translate-y-1/2" />
-                        )}
+                    <div className="text-right">
+                      <div className="text-sm font-extrabold text-[#000000] flex items-center gap-1.5 justify-end">
+                        <Lock className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                        <span>{formatCurrency(t.price)}</span>
                       </div>
-                      <span className="text-[10px] text-[#71717A] block mt-0.5 text-right font-medium">
-                        {formatCurrency(t.price)}
-                      </span>
+                      <span className="text-[10px] text-[#71717A] font-medium">Đơn giá niêm yết</span>
                     </div>
                   </div>
                 ))}
