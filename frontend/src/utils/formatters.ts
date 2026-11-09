@@ -89,20 +89,54 @@ export const extractEventImage = (description?: string, fallback = DEFAULT_EVENT
 };
 
 /**
- * Trả về nội dung mô tả thuần túy sau khi đã loại bỏ thẻ [IMAGE:...]
+ * Bóc tách mã danh mục được nhúng trong mô tả sự kiện (nếu có)
+ */
+export const extractEventCategory = (description?: string): string => {
+  if (!description) return 'music';
+  const match = description.match(/\[CATEGORY:(.*?)\]/i);
+  if (match && match[1] && match[1].trim()) {
+    return match[1].trim().toLowerCase();
+  }
+  return 'music';
+};
+
+/**
+ * Trả về nội dung mô tả thuần túy sau khi đã loại bỏ các thẻ metadata [IMAGE:...], [CATEGORY:...], [STATUS:...]
  */
 export const getCleanDescription = (description?: string): string => {
   if (!description) return '';
-  return description.replace(/\[IMAGE:.*?\]\n?/, '').trim();
+  return description
+    .replace(/\[CATEGORY:.*?\]\n?/gi, '')
+    .replace(/\[IMAGE:.*?\]\n?/gi, '')
+    .replace(/\[STATUS:.*?\]\n?/gi, '')
+    .trim();
+};
+
+/**
+ * Nhúng URL ảnh và danh mục vào đầu mô tả sự kiện để lưu trữ an toàn trong DB
+ */
+export const embedEventMetadata = (
+  imageUrl: string,
+  category: string,
+  description: string
+): string => {
+  const clean = getCleanDescription(description);
+  const tags: string[] = [];
+  if (category && category.trim()) {
+    tags.push(`[CATEGORY:${category.trim().toLowerCase()}]`);
+  }
+  if (imageUrl && imageUrl.trim()) {
+    tags.push(`[IMAGE:${imageUrl.trim()}]`);
+  }
+  if (tags.length === 0) return clean;
+  return `${tags.join('\n')}\n${clean}`;
 };
 
 /**
  * Nhúng URL ảnh vào đầu mô tả sự kiện để lưu trữ an toàn trong DB
  */
 export const embedEventImage = (imageUrl: string, description: string): string => {
-  const clean = getCleanDescription(description);
-  if (!imageUrl.trim()) return clean;
-  return `[IMAGE:${imageUrl.trim()}]\n${clean}`;
+  return embedEventMetadata(imageUrl, '', description);
 };
 
 export type EventLifecycleStatus = 'UPCOMING' | 'HAPPENING' | 'ENDED';
@@ -113,6 +147,99 @@ export interface EventStatusInfo {
   badgeClass: string;
   dotClass: string;
 }
+
+export type EventCategoryKey = 'all' | 'music' | 'sports' | 'theater' | 'workshop';
+
+export interface CategoryOption {
+  key: EventCategoryKey;
+  label: string;
+}
+
+export const EVENT_CATEGORIES: readonly CategoryOption[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'music', label: 'Âm nhạc' },
+  { key: 'sports', label: 'Thể thao' },
+  { key: 'theater', label: 'Sân khấu và nghệ thuật' },
+  { key: 'workshop', label: 'Hội thảo và workshop' },
+] as const;
+
+export type EventSaleStatus = 'ON_SALE' | 'COMING_SOON' | 'SOLD_OUT' | 'ENDED';
+
+export interface EventSaleStatusInfo {
+  status: EventSaleStatus;
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+}
+
+/**
+ * Xác định trạng thái bán vé của sự kiện: "Đang bán", "Sắp mở bán", "Hết vé", "Đã kết thúc"
+ */
+export const getEventSaleStatus = (event: {
+  startTime?: string | Date;
+  endTime?: string | Date;
+  description?: string;
+  title?: string;
+  totalAvailableTickets?: number;
+  totalTickets?: number;
+}): EventSaleStatusInfo => {
+  const now = new Date();
+  const endTime = event.endTime
+    ? parseUtcDate(event.endTime)
+    : event.startTime
+    ? parseUtcDate(event.startTime)
+    : null;
+
+  // 1. Sự kiện đã kết thúc
+  if (endTime && now > endTime) {
+    return {
+      status: 'ENDED',
+      label: 'Đã kết thúc',
+      badgeClass: 'bg-[#F4F4F5] text-[#71717A] border border-[#E4E4E7]',
+      dotClass: 'bg-[#A1A1AA]',
+    };
+  }
+
+  // 2. Kiểm tra nếu vé khả dụng đã hết (khi tổng vé > 0 và available <= 0)
+  if (
+    typeof event.totalAvailableTickets === 'number' &&
+    event.totalAvailableTickets <= 0 &&
+    typeof event.totalTickets === 'number' &&
+    event.totalTickets > 0
+  ) {
+    return {
+      status: 'SOLD_OUT',
+      label: 'Hết vé',
+      badgeClass: 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]',
+      dotClass: 'bg-[#DC2626]',
+    };
+  }
+
+  // 3. Kiểm tra nếu sự kiện gắn cờ "Sắp mở bán"
+  const descLower = (event.description || '').toLowerCase();
+  const titleLower = (event.title || '').toLowerCase();
+  const isExplicitComingSoon =
+    descLower.includes('[status:coming_soon]') ||
+    descLower.includes('sắp mở bán') ||
+    titleLower.includes('sắp mở bán');
+
+  if (isExplicitComingSoon) {
+    return {
+      status: 'COMING_SOON',
+      label: 'Sắp mở bán',
+      badgeClass: 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]',
+      dotClass: 'bg-[#D97706]',
+    };
+  }
+
+  // 4. Mặc định: Đang mở bán vé
+  return {
+    status: 'ON_SALE',
+    label: 'Đang bán',
+    badgeClass: 'bg-[#EAFBF2] text-[#2DC275] border border-[#BBF7D0]',
+    dotClass: 'bg-[#2DC275] animate-pulse',
+  };
+};
 
 /**
  * Xác định trạng thái vòng đời của sự kiện dựa trên StartTime và EndTime so với thời điểm hiện tại

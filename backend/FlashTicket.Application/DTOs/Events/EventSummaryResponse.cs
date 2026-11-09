@@ -12,4 +12,7 @@ public class EventSummaryResponse
     public DateTime EndTime { get; set; }
     public DateTime CreatedAt { get; set; }
     public decimal? MinPrice { get; set; }
+    public int TotalAvailableTickets { get; set; }
+    public int TotalTickets { get; set; }
+    public string? Category { get; set; }
 }

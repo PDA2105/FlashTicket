@@ -137,4 +137,111 @@ public class EventService : IEventService
             _mapper.ConfigurationProvider, 
             cancellationToken);
     }
+
+    public async Task<List<TrendingEventResponse>> GetTrendingEventsAsync(int limit = 5, CancellationToken cancellationToken = default)
+    {
+        if (limit <= 0) limit = 5;
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var todayStart = utcNow.Date;
+        var todayEnd = todayStart.AddDays(1);
+
+        // 1. Thống kê số vé và doanh thu từ các đơn hàng thành công (Paid) trong ngày hôm nay
+        var todayPaidOrders = await _unitOfWork.Orders.GetQueryable()
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Paid && o.CreatedAt >= todayStart && o.CreatedAt < todayEnd)
+            .Include(o => o.OrderDetails)
+                .ThenInclude(d => d.Ticket)
+            .ToListAsync(cancellationToken);
+
+        var todayStats = todayPaidOrders
+            .SelectMany(o => o.OrderDetails)
+            .Where(d => d.Ticket != null)
+            .GroupBy(d => d.Ticket.EventId)
+            .Select(g => new
+            {
+                EventId = g.Key,
+                DailyQuantity = g.Sum(d => d.Quantity),
+                DailyRevenue = g.Sum(d => d.Price * d.Quantity)
+            })
+            .ToDictionary(s => s.EventId);
+
+        // 2. Lấy danh sách sự kiện chưa bị xóa và còn hiệu lực
+        var events = await _unitOfWork.Events.GetQueryable()
+            .AsNoTracking()
+            .Include(e => e.Tickets)
+            .Where(e => !e.IsDeleted && e.EndTime >= utcNow)
+            .ToListAsync(cancellationToken);
+
+        // Nếu ít hơn limit sự kiện chưa kết thúc, lấy thêm sự kiện gần đây
+        if (events.Count < limit)
+        {
+            var endedEvents = await _unitOfWork.Events.GetQueryable()
+                .AsNoTracking()
+                .Include(e => e.Tickets)
+                .Where(e => !e.IsDeleted && e.EndTime < utcNow)
+                .OrderByDescending(e => e.EndTime)
+                .Take(limit - events.Count)
+                .ToListAsync(cancellationToken);
+
+            events.AddRange(endedEvents);
+        }
+
+        // 3. Xếp hạng độ HOT / Xu hướng:
+        // - Ưu tiên doanh thu ngày (DailyRevenue) & số vé bán trong ngày (DailyQuantity)
+        // - Tiếp theo là tổng số vé đã bán trong lịch sử (AllTimeSold = TotalQuantity - AvailableQuantity)
+        // - Tiếp theo là ngày tạo mới nhất
+        var rankedList = events.Select(e =>
+        {
+            var totalTickets = e.Tickets.Sum(t => t.TotalQuantity);
+            var availableTickets = e.Tickets.Sum(t => t.AvailableQuantity);
+            var allTimeSold = Math.Max(0, totalTickets - availableTickets);
+            var minPrice = e.Tickets.Any() ? e.Tickets.Min(t => (decimal?)t.Price) : 0;
+
+            todayStats.TryGetValue(e.Id, out var stat);
+            var dailyQty = stat?.DailyQuantity ?? 0;
+            var dailyRev = stat?.DailyRevenue ?? 0m;
+
+            return new
+            {
+                Event = e,
+                DailyQuantity = dailyQty,
+                DailyRevenue = dailyRev,
+                AllTimeSold = allTimeSold,
+                TotalTickets = totalTickets,
+                AvailableTickets = availableTickets,
+                MinPrice = minPrice
+            };
+        })
+        .OrderByDescending(x => x.DailyRevenue)
+        .ThenByDescending(x => x.DailyQuantity)
+        .ThenByDescending(x => x.AllTimeSold)
+        .ThenByDescending(x => x.Event.CreatedAt)
+        .Take(limit)
+        .ToList();
+
+        var result = new List<TrendingEventResponse>();
+        for (int i = 0; i < rankedList.Count; i++)
+        {
+            var item = rankedList[i];
+            result.Add(new TrendingEventResponse
+            {
+                Id = item.Event.Id,
+                Title = item.Event.Title,
+                Description = item.Event.Description,
+                Location = item.Event.Location,
+                StartTime = item.Event.StartTime,
+                EndTime = item.Event.EndTime,
+                CreatedAt = item.Event.CreatedAt,
+                MinPrice = item.MinPrice,
+                TotalAvailableTickets = item.AvailableTickets,
+                TotalTickets = item.TotalTickets,
+                SoldCount = item.DailyQuantity > 0 ? item.DailyQuantity : item.AllTimeSold,
+                DailyRevenue = item.DailyRevenue,
+                Rank = i + 1
+            });
+        }
+
+        return result;
+    }
 }

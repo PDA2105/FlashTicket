@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Calendar, MapPin, Ticket, Loader2, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { X, Plus, Trash2, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminApi } from '../api/adminApi';
 import type { CreateTicketTierInput } from '../types/admin.types';
-import { embedEventImage, DEFAULT_EVENT_IMAGE } from '../../../utils/formatters';
+import { embedEventMetadata, DEFAULT_EVENT_IMAGE } from '../../../utils/formatters';
+import { ImageUploadField } from './ImageUploadField';
 
 interface AdminCreateEventModalProps {
   isOpen: boolean;
@@ -11,38 +12,15 @@ interface AdminCreateEventModalProps {
   onSuccess: () => void;
 }
 
-// Bộ sưu tập ảnh mẫu chất lượng cao phân loại theo chủ đề sự kiện
-const PRESET_EVENT_IMAGES = [
-  {
-    label: 'Live Concert',
-    url: 'https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=1200&q=85',
-  },
-  {
-    label: 'EDM Festival',
-    url: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=85',
-  },
-  {
-    label: 'Sân Khấu Kịch',
-    url: 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=1200&q=85',
-  },
-  {
-    label: 'Thể Thao & Esports',
-    url: 'https://images.unsplash.com/photo-1511193311914-0346f16efe90?auto=format&fit=crop&w=1200&q=85',
-  },
-  {
-    label: 'Hội Thảo & Tech',
-    url: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1200&q=85',
-  },
-];
-
 export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
 }) => {
   const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('music');
   const [description, setDescription] = useState('');
-  const [imageUrl, setImageUrl] = useState(DEFAULT_EVENT_IMAGE);
+  const [imageUrl, setImageUrl] = useState('');
   const [location, setLocation] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -101,8 +79,12 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
         toast.error('Tên hạng vé không được để trống!');
         return;
       }
-      if (t.price <= 0 || t.totalQuantity <= 0) {
-        toast.error('Giá vé và số lượng vé phải lớn hơn 0!');
+      if (t.price < 0) {
+        toast.error('Giá vé không được là số âm!');
+        return;
+      }
+      if (t.totalQuantity <= 0) {
+        toast.error('Số lượng vé phát hành phải lớn hơn 0!');
         return;
       }
     }
@@ -110,8 +92,9 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      // Đóng gói URL ảnh vào đầu mô tả sự kiện qua tiện ích embedEventImage
-      const finalDescription = embedEventImage(imageUrl.trim(), description.trim());
+      // Nhúng hình ảnh và danh mục vào mô tả sự kiện qua metadata tags [CATEGORY:...] [IMAGE:...]
+      const finalImage = imageUrl.trim() || DEFAULT_EVENT_IMAGE;
+      const finalDescription = embedEventMetadata(finalImage, category, description);
 
       await adminApi.createEvent({
         title: title.trim(),
@@ -152,16 +135,12 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2.5 pb-4 border-b border-[#E4E4E7]">
-          <div className="w-10 h-10 rounded-lg bg-[#EAFBF2] text-[#2DC275] flex items-center justify-center font-bold">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-xl font-extrabold text-[#000000]">Tạo Sự Kiện & Phát Hành Vé Mới</h2>
-            <p className="text-xs text-[#71717A] mt-0.5">
-              Cung cấp thông tin chương trình, banner poster và thiết lập các hạng vé mở bán.
-            </p>
-          </div>
+        {/* Header Modal không dùng icon trang trí */}
+        <div className="pb-4 border-b border-[#E4E4E7]">
+          <h2 className="text-xl font-extrabold text-[#000000]">Tạo Sự Kiện & Phát Hành Vé Mới</h2>
+          <p className="text-xs text-[#71717A] mt-0.5">
+            Cung cấp thông tin chương trình, danh mục, banner poster và thiết lập các hạng vé mở bán.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
@@ -180,68 +159,40 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
             />
           </div>
 
-          {/* Ảnh Poster Sự kiện */}
+          {/* Danh mục Sự kiện */}
+          <div>
+            <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider">
+              Danh mục sự kiện <span className="text-[#DC2626]">*</span>
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full text-sm p-3 rounded-lg border border-[#E4E4E7] bg-white focus:outline-hidden focus:border-[#2DC275] focus:ring-1 focus:ring-[#2DC275] cursor-pointer"
+            >
+              <option value="music">Âm nhạc</option>
+              <option value="sports">Thể thao</option>
+              <option value="theater">Sân khấu và nghệ thuật</option>
+              <option value="workshop">Hội thảo và workshop</option>
+            </select>
+          </div>
+
+          {/* Ảnh Poster Sự kiện (Upload trực tiếp từ máy tính) */}
           <div>
             <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider flex items-center justify-between">
-              <span className="flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-[#2DC275]" />
-                Hình ảnh Poster / Banner Sự Kiện
-              </span>
-              <span className="text-[10px] text-[#71717A] font-normal">Tỉ lệ 16:9 sắc nét</span>
+              <span>Hình ảnh Poster / Banner Sự Kiện</span>
+              <span className="text-[10px] text-[#2DC275] font-semibold">Mọi kích thước & tỉ lệ ảnh</span>
             </label>
 
-            {/* URL Input */}
-            <input
-              type="url"
+            <ImageUploadField
               value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="Dán link ảnh online (https://...)"
-              className="w-full text-xs p-2.5 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+              onChange={setImageUrl}
+              disabled={isSubmitting}
             />
-
-            {/* Quick Preset Buttons */}
-            <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] text-[#71717A] font-semibold flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-[#2DC275]" /> Chọn ảnh mẫu nhanh:
-              </span>
-              {PRESET_EVENT_IMAGES.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => setImageUrl(preset.url)}
-                  className={`text-[10px] px-2 py-1 rounded-md font-medium border transition-colors cursor-pointer ${
-                    imageUrl === preset.url
-                      ? 'bg-[#EAFBF2] border-[#2DC275] text-[#2DC275] font-bold'
-                      : 'bg-[#F4F4F5] border-transparent text-[#71717A] hover:text-[#000000]'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Live Preview */}
-            {imageUrl && (
-              <div className="mt-2.5 relative aspect-[16/9] w-full max-h-40 rounded-lg overflow-hidden border border-[#E4E4E7] bg-[#18181B]">
-                <img
-                  src={imageUrl}
-                  alt="Xem trước banner"
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = DEFAULT_EVENT_IMAGE;
-                  }}
-                />
-                <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-semibold">
-                  Xem trước Banner
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Địa điểm tổ chức */}
           <div>
-            <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#2DC275]" />
+            <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider">
               Địa điểm tổ chức <span className="text-[#DC2626]">*</span>
             </label>
             <input
@@ -254,151 +205,158 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
             />
           </div>
 
-          {/* Ngày bắt đầu & Kết thúc */}
+          {/* Thời gian bắt đầu và kết thúc */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider">
-                Thời gian bắt đầu <span className="text-[#DC2626]">*</span>
+                Thời gian Bắt đầu <span className="text-[#DC2626]">*</span>
               </label>
               <input
                 type="datetime-local"
                 required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="w-full text-sm p-2.5 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+                className="w-full text-sm p-3 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275] focus:ring-1 focus:ring-[#2DC275]"
               />
             </div>
+
             <div>
               <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider">
-                Thời gian kết thúc <span className="text-[#DC2626]">*</span>
+                Thời gian Kết thúc <span className="text-[#DC2626]">*</span>
               </label>
               <input
                 type="datetime-local"
                 required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="w-full text-sm p-2.5 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+                className="w-full text-sm p-3 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275] focus:ring-1 focus:ring-[#2DC275]"
               />
             </div>
           </div>
 
-          {/* Mô tả chi tiết */}
+          {/* Mô tả chương trình */}
           <div>
             <label className="block text-xs font-bold text-[#18181B] mb-1.5 uppercase tracking-wider">
-              Mô tả chi tiết chương trình
+              Mô tả chi tiết sự kiện
             </label>
             <textarea
-              rows={3}
+              rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Nội dung tóm tắt, dàn nghệ sĩ biểu diễn, quy định trang phục hoặc check-in..."
-              className="w-full text-sm p-3 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+              placeholder="Giới thiệu nội dung chương trình, dàn nghệ sĩ tham gia, quy định check-in..."
+              className="w-full text-sm p-3 rounded-lg border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275] focus:ring-1 focus:ring-[#2DC275]"
             />
           </div>
 
-          {/* Thiết lập các Hạng vé */}
-          <div className="pt-2">
-            <div className="flex items-center justify-between pb-2 border-b border-[#F4F4F5] mb-3">
-              <label className="text-xs font-bold text-[#000000] uppercase tracking-wider flex items-center gap-1.5">
-                <Ticket className="w-4 h-4 text-[#2DC275]" />
-                Cấu hình các hạng vé mở bán
-              </label>
+          {/* Thiết lập các Hạng vé mở bán */}
+          <div className="pt-4 border-t border-[#E4E4E7]">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#18181B]">
+                  Danh Sách Hạng Vé Phát Hành
+                </h3>
+                <p className="text-[11px] text-[#71717A] mt-0.5">
+                  Thiết lập từng hạng vé, mức giá và tổng số lượng phát hành ban đầu.
+                </p>
+              </div>
+
               <button
                 type="button"
                 onClick={handleAddTicketTier}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#2DC275] hover:text-[#26AD67] cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-[#EAFBF2] text-[#2DC275] hover:bg-[#D3F7E5] transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> Thêm hạng vé
+                <Plus className="w-3.5 h-3.5" />
+                Thêm hạng vé
               </button>
             </div>
 
             <div className="space-y-3">
-              {tickets.map((t, idx) => (
+              {tickets.map((ticket, index) => (
                 <div
-                  key={idx}
-                  className="p-3.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] flex flex-col sm:flex-row items-center gap-3"
+                  key={index}
+                  className="p-3.5 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] flex flex-col sm:flex-row items-start sm:items-center gap-3"
                 >
                   <div className="flex-1 w-full sm:w-auto">
-                    <span className="text-[10px] font-bold text-[#71717A] uppercase block mb-1">
+                    <span className="block text-[10px] uppercase font-bold text-[#71717A] mb-1">
                       Tên hạng vé
                     </span>
                     <input
                       type="text"
                       required
-                      value={t.ticketType}
-                      onChange={(e) => handleTicketChange(idx, 'ticketType', e.target.value)}
-                      placeholder="VD: VIP 1"
-                      className="w-full text-xs font-bold p-2 bg-white rounded-md border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+                      value={ticket.ticketType}
+                      onChange={(e) => handleTicketChange(index, 'ticketType', e.target.value)}
+                      placeholder="VD: VIP 1, GA Khán Đài"
+                      className="w-full text-xs p-2 rounded-md border border-[#E4E4E7] bg-white focus:outline-hidden focus:border-[#2DC275]"
                     />
                   </div>
 
-                  <div className="w-full sm:w-36">
-                    <span className="text-[10px] font-bold text-[#71717A] uppercase block mb-1">
-                      Đơn giá (VND)
+                  <div className="w-full sm:w-40">
+                    <span className="block text-[10px] uppercase font-bold text-[#71717A] mb-1">
+                      Giá vé (VNĐ)
                     </span>
                     <input
                       type="number"
-                      min={0}
-                      step={1000}
                       required
-                      value={t.price}
-                      onChange={(e) => handleTicketChange(idx, 'price', e.target.value)}
-                      className="w-full text-xs font-bold p-2 bg-white rounded-md border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+                      min={0}
+                      step={10000}
+                      value={ticket.price}
+                      onChange={(e) => handleTicketChange(index, 'price', e.target.value)}
+                      className="w-full text-xs p-2 rounded-md border border-[#E4E4E7] bg-white focus:outline-hidden focus:border-[#2DC275]"
                     />
                   </div>
 
                   <div className="w-full sm:w-28">
-                    <span className="text-[10px] font-bold text-[#71717A] uppercase block mb-1">
-                      Số lượng vé
+                    <span className="block text-[10px] uppercase font-bold text-[#71717A] mb-1">
+                      Số lượng
                     </span>
                     <input
                       type="number"
-                      min={1}
-                      step={1}
                       required
-                      value={t.totalQuantity}
-                      onChange={(e) => handleTicketChange(idx, 'totalQuantity', e.target.value)}
-                      className="w-full text-xs font-bold p-2 bg-white rounded-md border border-[#E4E4E7] focus:outline-hidden focus:border-[#2DC275]"
+                      min={1}
+                      value={ticket.totalQuantity}
+                      onChange={(e) => handleTicketChange(index, 'totalQuantity', e.target.value)}
+                      className="w-full text-xs p-2 rounded-md border border-[#E4E4E7] bg-white focus:outline-hidden focus:border-[#2DC275]"
                     />
                   </div>
 
-                  {tickets.length > 1 && (
+                  <div className="sm:self-end pt-1">
                     <button
                       type="button"
-                      onClick={() => handleRemoveTicketTier(idx)}
+                      onClick={() => handleRemoveTicketTier(index)}
+                      className="text-[#DC2626] hover:bg-[#FEE2E2] p-2 rounded-md transition-colors cursor-pointer"
                       title="Xóa hạng vé này"
-                      className="p-2 text-[#71717A] hover:text-[#DC2626] rounded-md hover:bg-white transition-colors cursor-pointer self-end sm:self-center mt-3 sm:mt-4"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                  )}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Footer Submit */}
-          <div className="pt-5 border-t border-[#E4E4E7] flex items-center justify-end gap-3">
+          {/* Action Buttons */}
+          <div className="pt-4 border-t border-[#E4E4E7] flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2.5 rounded-lg border border-[#E4E4E7] text-xs font-bold text-[#18181B] hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-lg border border-[#E4E4E7] text-xs font-bold text-[#71717A] hover:bg-[#F4F4F5] transition-colors cursor-pointer"
             >
               Hủy bỏ
             </button>
+
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-lg font-bold text-xs text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] active:scale-[0.98] transition-all flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#2DC275] text-[#000000] text-xs font-bold hover:bg-[#26AD67] transition-all cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-[#000000]" />
-                  <span>Đang lưu sự kiện...</span>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Đang xử lý...
                 </>
               ) : (
-                <span>Tạo & Phát hành Sự kiện</span>
+                'Tạo Sự Kiện Mới'
               )}
             </button>
           </div>

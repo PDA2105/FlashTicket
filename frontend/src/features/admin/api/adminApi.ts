@@ -66,5 +66,42 @@ export const adminApi = {
     );
     return response;
   },
+
+  /**
+   * Tải lên hình ảnh Poster / Banner cho Sự kiện (Hỗ trợ mọi kích thước và định dạng ảnh)
+   */
+  uploadImage: async (file: File): Promise<{ url: string; fileName: string; size: number }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      // Ưu tiên endpoint /events/upload-image (thuộc EventController sẵn có của hệ thống)
+      const response = await axiosClient.post<unknown, { url: string; fileName: string; size: number }>(
+        '/events/upload-image',
+        formData,
+        {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+        }
+      );
+      return response;
+    } catch (err: any) {
+      // Nếu /events/upload-image trả về 404 thì fallback thử /upload/image
+      if (err?.response?.status === 404) {
+        const fallbackResponse = await axiosClient.post<unknown, { url: string; fileName: string; size: number }>(
+          '/upload/image',
+          formData,
+          {
+            headers: {
+              'Content-Type': 'multipart/form-data',
+            },
+          }
+        );
+        return fallbackResponse;
+      }
+      throw err;
+    }
+  },
 };
 

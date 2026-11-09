@@ -23,6 +23,7 @@ import {
   formatCurrency,
   extractEventImage,
   getCleanDescription,
+  getEventSaleStatus,
   DEFAULT_EVENT_IMAGE,
 } from '../../../utils/formatters';
 
@@ -196,6 +197,17 @@ export const EventDetailPage: React.FC = () => {
       ? Math.min(...event.tickets.map((t) => t.price))
       : event.minPrice || 0;
 
+  const totalAvailableTickets = event.tickets?.reduce((acc, t) => acc + t.availableQuantity, 0) ?? event.totalAvailableTickets;
+  const totalTickets = event.tickets?.reduce((acc, t) => acc + t.totalQuantity, 0) ?? event.totalTickets;
+  const saleStatusInfo = getEventSaleStatus({
+    startTime: event.startTime,
+    endTime: event.endTime,
+    description: event.description,
+    title: event.title,
+    totalAvailableTickets,
+    totalTickets,
+  });
+
   return (
     <div className="min-h-screen bg-[#F7F7F7] pb-16">
       {/* 1. Header Navigation Bar */}
@@ -229,6 +241,16 @@ export const EventDetailPage: React.FC = () => {
             <div className="hidden md:block absolute -bottom-3.5 -right-3.5 w-7 h-7 bg-[#F7F7F7] rounded-full z-20 pointer-events-none" />
 
             <div className="space-y-4">
+              {/* Badge trạng thái bán vé */}
+              <div>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold backdrop-blur-xs shadow-xs ${saleStatusInfo.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${saleStatusInfo.dotClass}`} />
+                  {saleStatusInfo.label}
+                </span>
+              </div>
+
               {/* Tên Sự kiện */}
               <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
                 {event.title}

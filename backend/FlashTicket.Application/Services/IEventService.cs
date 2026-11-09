@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using FlashTicket.Application.DTOs;
@@ -13,4 +14,5 @@ public interface IEventService
     Task<EventResponse> UpdateEventAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default);
     Task DeleteEventAsync(Guid id, CancellationToken cancellationToken = default);
     Task<PagedResult<EventSummaryResponse>> GetEventsAsync(EventQueryParameters parameters, CancellationToken cancellationToken = default);
+    Task<List<TrendingEventResponse>> GetTrendingEventsAsync(int limit = 5, CancellationToken cancellationToken = default);
 }

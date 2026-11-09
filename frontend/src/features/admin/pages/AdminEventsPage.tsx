@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Calendar,
   Plus,
   Search,
   Trash2,
@@ -11,6 +10,7 @@ import {
   Clock,
   RefreshCw,
   Ticket,
+  Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { eventApi } from '../../events/api/eventApi';
@@ -19,6 +19,7 @@ import { Pagination } from '../../../components/common/Pagination';
 import { AdminCreateEventModal } from '../components/AdminCreateEventModal';
 import { AdminEditEventModal } from '../components/AdminEditEventModal';
 import { AdminDeleteEventModal } from '../components/AdminDeleteEventModal';
+import { ExportEventModal } from '../components/ExportEventModal';
 import {
   formatCurrency,
   formatEventDate,
@@ -48,6 +49,7 @@ export const AdminEventsPage: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventSummaryDto | null>(null);
   const [deletingEvent, setDeletingEvent] = useState<EventSummaryDto | null>(null);
+  const [exportingEvent, setExportingEvent] = useState<EventSummaryDto | null>(null);
 
   const fetchEvents = useCallback(async () => {
     setIsLoading(true);
@@ -82,8 +84,7 @@ export const AdminEventsPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E4E4E7]">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#000000] tracking-tight flex items-center gap-2.5">
-            <Calendar className="w-6 h-6 text-[#2DC275]" />
+          <h1 className="text-2xl font-extrabold text-[#000000] tracking-tight">
             Quản Lý Sự Kiện & Kho Vé
           </h1>
           <p className="text-xs text-[#71717A] mt-1">
@@ -230,6 +231,15 @@ export const AdminEventsPage: React.FC = () => {
                             <Ticket className="w-4 h-4" />
                           </Link>
 
+                          <button
+                            type="button"
+                            onClick={() => setExportingEvent(event)}
+                            title="Xuất báo cáo Excel (Vé & Quyết toán)"
+                            className="p-1.5 rounded-md text-[#D97706] hover:bg-[#FEF3C7] transition-colors cursor-pointer inline-flex items-center"
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+
                           <Link
                             to={`/events/${event.id}`}
                             target="_blank"
@@ -301,6 +311,16 @@ export const AdminEventsPage: React.FC = () => {
         onClose={() => setDeletingEvent(null)}
         onSuccess={() => fetchEvents()}
       />
+
+      {/* Modal Xuất Báo Cáo Excel Từng Sự Kiện */}
+      {exportingEvent && (
+        <ExportEventModal
+          isOpen={Boolean(exportingEvent)}
+          onClose={() => setExportingEvent(null)}
+          eventId={exportingEvent.id}
+          eventTitle={exportingEvent.title}
+        />
+      )}
     </div>
   );
 };

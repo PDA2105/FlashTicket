@@ -4,7 +4,6 @@ import {
   TrendingUp,
   Percent,
   Ticket,
-  Building,
   Download,
   RefreshCw,
   Wallet,
@@ -13,11 +12,13 @@ import toast from 'react-hot-toast';
 import { adminApi } from '../api/adminApi';
 import type { FinanceReportResponse } from '../types/admin.types';
 import { formatCurrency, formatEventDate } from '../../../utils/formatters';
+import { ExportEventModal } from '../components/ExportEventModal';
 
 export const AdminFinancePage: React.FC = () => {
   const [commissionPercent, setCommissionPercent] = useState<number>(5); // 5% mặc định
   const [report, setReport] = useState<FinanceReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [exportTarget, setExportTarget] = useState<{ eventId: string; eventTitle: string } | null>(null);
 
   const fetchFinanceReport = useCallback(async () => {
     setIsLoading(true);
@@ -35,35 +36,12 @@ export const AdminFinancePage: React.FC = () => {
     fetchFinanceReport();
   }, [fetchFinanceReport]);
 
-  const handleExportCSV = () => {
-    if (!report || report.events.length === 0) return;
-
-    const headers = 'Tên Sự Kiện,Địa Điểm,Tổng Vé,Vé Đã Bán,Tỷ Lệ Bán (%),Doanh Thu Gộp (VND),Phí Sàn Thu (VND),Thực Nhận BTC (VND)\n';
-    const rows = report.events
-      .map(
-        (e) =>
-          `"${e.eventTitle}","${e.location}",${e.totalTickets},${e.soldTickets},${e.occupancyRate}%,${e.grossRevenue},${e.platformFee},${e.netPayout}`
-      )
-      .join('\n');
-
-    const blob = new Blob(['\uFEFF' + headers + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `FlashTicket_Finance_Report_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Đã xuất báo cáo tài chính sang tệp CSV!');
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E4E4E7]">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#000000] tracking-tight flex items-center gap-2.5">
-            <DollarSign className="w-6 h-6 text-[#2DC275]" />
+          <h1 className="text-2xl font-extrabold text-[#000000] tracking-tight">
             Báo Cáo Tài Chính & Chiết Khấu Sàn
           </h1>
           <p className="text-xs text-[#71717A] mt-1">
@@ -79,16 +57,6 @@ export const AdminFinancePage: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Cập nhật</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            disabled={!report || report.events.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all cursor-pointer shadow-xs disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Xuất Báo Cáo CSV</span>
           </button>
         </div>
       </div>
@@ -213,8 +181,7 @@ export const AdminFinancePage: React.FC = () => {
       {/* Bảng Chi Tiết Từng Sự Kiện */}
       <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden shadow-xs">
         <div className="p-4 sm:p-5 border-b border-[#F4F4F5] flex items-center justify-between">
-          <h2 className="text-sm font-extrabold text-[#000000] flex items-center gap-2">
-            <Building className="w-4 h-4 text-[#2DC275]" />
+          <h2 className="text-sm font-extrabold text-[#000000]">
             Bảng Đối Soát Tài Chính Từng Sự Kiện
           </h2>
           <span className="text-xs text-[#71717A]">
@@ -231,18 +198,19 @@ export const AdminFinancePage: React.FC = () => {
                 <th className="py-3.5 px-4 text-right">Doanh Thu Gộp</th>
                 <th className="py-3.5 px-4 text-right">Phí Sàn ({commissionPercent}%)</th>
                 <th className="py-3.5 px-4 text-right">Thực Nhận BTC</th>
+                <th className="py-3.5 px-4 text-center">Thao Tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F4F4F5]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#71717A]">
+                  <td colSpan={6} className="py-12 text-center text-[#71717A]">
                     Đang tính toán số liệu tài chính...
                   </td>
                 </tr>
               ) : !report || report.events.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#71717A]">
+                  <td colSpan={6} className="py-12 text-center text-[#71717A]">
                     Chưa có sự kiện nào có dữ liệu tài chính.
                   </td>
                 </tr>
@@ -286,6 +254,18 @@ export const AdminFinancePage: React.FC = () => {
                     <td className="py-3.5 px-4 text-right font-black text-[#2DC275] text-sm whitespace-nowrap">
                       {formatCurrency(item.netPayout)}
                     </td>
+
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setExportTarget({ eventId: item.eventId, eventTitle: item.eventTitle })}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E4E4E7] bg-white hover:border-[#2DC275] hover:text-[#2DC275] text-xs font-semibold text-[#18181B] transition-colors cursor-pointer shadow-2xs"
+                        title="Xuất báo cáo chi tiết sự kiện này"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#2DC275]" />
+                        <span>Xuất Excel</span>
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -293,6 +273,16 @@ export const AdminFinancePage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Modal Xuất Báo Cáo Excel Từng Sự Kiện */}
+      {exportTarget && (
+        <ExportEventModal
+          isOpen={Boolean(exportTarget)}
+          onClose={() => setExportTarget(null)}
+          eventId={exportTarget.eventId}
+          eventTitle={exportTarget.eventTitle}
+        />
+      )}
     </div>
   );
 };

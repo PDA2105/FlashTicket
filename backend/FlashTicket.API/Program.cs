@@ -104,6 +104,9 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 // BƯỚC 2: Chuyển hướng HTTPS ngay lập tức nếu client dùng HTTP thường
 app.UseHttpsRedirection();
 
+// Kích hoạt phục vụ tập tin tĩnh (phục vụ ảnh upload trong wwwroot)
+app.UseStaticFiles();
+
 // BƯỚC 3: Cấu hình môi trường Development
 if (app.Environment.IsDevelopment())
 {

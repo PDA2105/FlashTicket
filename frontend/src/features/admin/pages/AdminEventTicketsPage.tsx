@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
   ChevronDown,
+  Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminApi } from '../api/adminApi';
@@ -27,6 +28,7 @@ import type {
 } from '../types/adminTicket.types';
 import { Pagination } from '../../../components/common/Pagination';
 import { formatCurrency, formatDateTime } from '../../../utils/formatters';
+import { ExportEventModal } from '../components/ExportEventModal';
 
 export const AdminEventTicketsPage: React.FC = () => {
   const { eventId } = useParams<{ eventId: string }>();
@@ -38,6 +40,7 @@ export const AdminEventTicketsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   // Filters state
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -201,6 +204,17 @@ export const AdminEventTicketsPage: React.FC = () => {
               <ChevronDown className="w-4 h-4 text-[#71717A] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            disabled={isLoading || !reportData}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all cursor-pointer shadow-2xs disabled:opacity-50"
+            title="Xuất danh sách vé hoặc bảng quyết toán doanh thu"
+          >
+            <Download className="w-4 h-4" />
+            <span className="hidden sm:inline">Xuất Báo Cáo Excel</span>
+          </button>
 
           <button
             type="button"
@@ -703,6 +717,14 @@ export const AdminEventTicketsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Modal Xuất Báo Cáo Excel Sự Kiện */}
+      <ExportEventModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        eventId={eventId || ''}
+        eventTitle={reportData?.eventTitle || 'Sự kiện'}
+      />
     </div>
   );
 };

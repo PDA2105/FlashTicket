@@ -7,6 +7,7 @@ import {
   formatEventDate,
   extractEventImage,
   getEventStatus,
+  getEventSaleStatus,
   DEFAULT_EVENT_IMAGE,
 } from '../../../utils/formatters';
 
@@ -17,7 +18,10 @@ interface EventCardProps {
 export const EventCard: React.FC<EventCardProps> = ({ event }) => {
   const imageUrl = extractEventImage(event.description);
   const statusInfo = getEventStatus(event.startTime, event.endTime);
-  const isEnded = statusInfo.status === 'ENDED';
+  const saleStatusInfo = getEventSaleStatus(event);
+  const isEnded = saleStatusInfo.status === 'ENDED';
+  const isComingSoon = saleStatusInfo.status === 'COMING_SOON';
+  const isSoldOut = saleStatusInfo.status === 'SOLD_OUT';
 
   return (
     <Link
@@ -39,28 +43,25 @@ export const EventCard: React.FC<EventCardProps> = ({ event }) => {
             (e.target as HTMLImageElement).src = DEFAULT_EVENT_IMAGE;
           }}
         />
-        <div className="absolute top-2.5 right-2.5">
+
+        {/* Tag trạng thái mở bán (Góc trên bên trái) */}
+        <div className="absolute top-2.5 left-2.5">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold backdrop-blur-xs shadow-xs ${
-              statusInfo.status === 'ENDED'
-                ? 'bg-black/80 text-[#E4E4E7]'
-                : statusInfo.status === 'HAPPENING'
-                ? 'bg-[#DC2626]/90 text-white animate-pulse'
-                : 'bg-black/75 text-[#2DC275]'
-            }`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold backdrop-blur-xs shadow-xs ${saleStatusInfo.badgeClass}`}
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                statusInfo.status === 'ENDED'
-                  ? 'bg-[#A1A1AA]'
-                  : statusInfo.status === 'HAPPENING'
-                  ? 'bg-white'
-                  : 'bg-[#2DC275]'
-              }`}
-            />
-            {statusInfo.label}
+            <span className={`w-1.5 h-1.5 rounded-full ${saleStatusInfo.dotClass}`} />
+            {saleStatusInfo.label}
           </span>
         </div>
+
+        {/* Trạng thái diễn ra trực tiếp (Góc trên bên phải - nếu đang diễn ra) */}
+        {statusInfo.status === 'HAPPENING' && (
+          <div className="absolute top-2.5 right-2.5">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-[#DC2626] text-white shadow-xs animate-pulse">
+              LIVE
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Event Details */}
@@ -97,11 +98,23 @@ export const EventCard: React.FC<EventCardProps> = ({ event }) => {
             className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-md transition-all active:scale-[0.98] ${
               isEnded
                 ? 'bg-[#F4F4F5] text-[#71717A] border border-[#E4E4E7]'
+                : isSoldOut
+                ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                : isComingSoon
+                ? 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
                 : 'text-[#000000] bg-[#2DC275] group-hover:bg-[#26AD67]'
             }`}
           >
             <Ticket className="w-3.5 h-3.5" />
-            <span>{isEnded ? 'Xem sự kiện' : 'Mua vé'}</span>
+            <span>
+              {isEnded
+                ? 'Xem sự kiện'
+                : isSoldOut
+                ? 'Đã hết vé'
+                : isComingSoon
+                ? 'Xem thông tin'
+                : 'Mua vé'}
+            </span>
           </span>
         </div>
       </div>

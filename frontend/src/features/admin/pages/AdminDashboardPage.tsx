@@ -8,7 +8,6 @@ import {
   Plus,
   ArrowRight,
   ShieldCheck,
-  Building,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { FinanceReportResponse } from '../types/admin.types';
@@ -117,8 +116,7 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Danh sách các sự kiện hàng đầu */}
       <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden shadow-xs">
         <div className="p-5 border-b border-[#F4F4F5] flex items-center justify-between">
-          <h2 className="text-sm font-extrabold text-[#000000] flex items-center gap-2">
-            <Building className="w-4 h-4 text-[#2DC275]" />
+          <h2 className="text-sm font-extrabold text-[#000000]">
             Tổng Quan Các Sự Kiện Gần Đây
           </h2>
           <Link
