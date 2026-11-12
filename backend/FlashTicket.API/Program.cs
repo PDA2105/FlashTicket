@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer; // Cần thiết cho JwtBea
 using Microsoft.IdentityModel.Tokens; // Cần thiết cho SymmetricSecurityKey và TokenValidationParameters
 using Microsoft.EntityFrameworkCore;
 using FlashTicket.Infrastructure;
+using FlashTicket.Infrastructure.Data;
 using FlashTicket.Application.Repositories; 
 using FlashTicket.Infrastructure.Repositories;
 using FlashTicket.API.Middlewares;
@@ -24,12 +25,17 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 
-// Cấu hình CORS (Cross-Origin Resource Sharing) cho Frontend Vite Client
+// Cấu hình CORS (Cross-Origin Resource Sharing) đọc từ IConfiguration (hỗ trợ cả dev :5173 và Docker Nginx :3000/:80)
+var allowedOriginsConfig = builder.Configuration["Cors:AllowedOrigins"];
+var allowedOrigins = !string.IsNullOrWhiteSpace(allowedOriginsConfig)
+    ? allowedOriginsConfig.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    : new[] { "http://localhost:5173", "https://localhost:5173", "http://localhost:3000", "http://localhost" };
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowViteClient", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://localhost:5173")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -101,8 +107,16 @@ var app = builder.Build();
 // BƯỚC 1: Bắt lỗi toàn bộ hệ thống đầu tiên
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-// BƯỚC 2: Chuyển hướng HTTPS ngay lập tức nếu client dùng HTTP thường
-app.UseHttpsRedirection();
+// BƯỚC 2: Chuyển hướng HTTPS ngay lập tức nếu client dùng HTTP thường (bỏ qua khi chạy HTTP-only trong container)
+var isRunningInContainer = string.Equals(
+    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+
+if (!isRunningInContainer)
+{
+    app.UseHttpsRedirection();
+}
 
 // Kích hoạt phục vụ tập tin tĩnh (phục vụ ảnh upload trong wwwroot)
 app.UseStaticFiles();
@@ -124,7 +138,24 @@ app.UseAuthorization();
 app.MapControllers();
 
 // ==========================================
-// 3. CÁC ENDPOINT KHÁC (TESTING)
+// 3. TỰ ĐỘNG ÁP DỤNG MIGRATIONS & CHẠY ỨNG DỤNG
 // ==========================================
+using (var scope = app.Services.CreateScope())
+{
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlashTicketDbContext>();
+        await dbContext.Database.MigrateAsync();
+        logger.LogInformation("Đã áp dụng EF Core Migrations thành công.");
 
-app.Run();
+        await FlashTicketDbSeeder.SeedAsync(scope.ServiceProvider);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "Lỗi khi chạy EF Core Migrations lúc khởi động.");
+        throw;
+    }
+}
+
+await app.RunAsync();

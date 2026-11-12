@@ -20,7 +20,7 @@ public class ResetPasswordWithTokenRequestValidator : AbstractValidator<ResetPas
             .Matches(@"[A-Z]").WithMessage("Mật khẩu mới phải chứa ít nhất 1 chữ cái in hoa (A-Z).")
             .Matches(@"[a-z]").WithMessage("Mật khẩu mới phải chứa ít nhất 1 chữ cái thường (a-z).")
             .Matches(@"[0-9]").WithMessage("Mật khẩu mới phải chứa ít nhất 1 chữ số (0-9).")
-            .Matches(@"[\!\@\#\$\%\^\&\*\(\)\_\+\-\=\[\]\{\}\;\:\'\""\\\|\,\<\.\>\/\?\~]").WithMessage("Mật khẩu mới phải chứa ít nhất 1 ký tự đặc biệt (!@#$%^&*...).");
+            .Matches(@"[!@#$%^&*()_+\-=\[\]{};':""\\|,.<>/?~]").WithMessage("Mật khẩu mới phải chứa ít nhất 1 ký tự đặc biệt (!@#$%^&*...).");
     }
 }
 
