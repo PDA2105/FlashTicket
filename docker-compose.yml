@@ -24,7 +24,28 @@ services:
       start_period: 15s
 
   # ==========================================
-  # 2. BACKEND: .NET WEB API + WORKER
+  # 2. IN-MEMORY CACHE & LOCK: REDIS 7
+  # ==========================================
+  redis:
+    image: redis:7-alpine
+    container_name: flashticket-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - flashticket-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # ==========================================
+  # 3. BACKEND: .NET WEB API + WORKER
   # ==========================================
   backend:
     build:
@@ -35,10 +56,13 @@ services:
     depends_on:
       sqlserver:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://+:8080"
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${DB_NAME};User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True;Encrypt=False;"
+      ConnectionStrings__Redis: "redis:6379"
       Jwt__Secret: "${JWT_SECRET}"
       Jwt__Issuer: "${JWT_ISSUER}"
       Jwt__Audience: "${JWT_AUDIENCE}"
@@ -55,7 +79,7 @@ services:
       - flashticket-network
 
   # ==========================================
-  # 3. FRONTEND: REACT (VITE) + NGINX
+  # 4. FRONTEND: REACT (VITE) + NGINX
   # ==========================================
   frontend:
     build:
@@ -75,6 +99,7 @@ services:
 
 volumes:
   sql_data:
+  redis_data:
   backend_uploads:
 
 networks:

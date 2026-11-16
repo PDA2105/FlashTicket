@@ -15,6 +15,7 @@ using FlashTicket.Application.Validators;
 using FlashTicket.Application.Services;
 using FlashTicket.Infrastructure.Services;
 using FlashTicket.Application.Common.Mappings;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,6 +45,20 @@ builder.Services.AddCors(options =>
 
 // Cấu hình In-Memory Cache (hỗ trợ lưu OTP, Token khôi phục mật khẩu tạm thời)
 builder.Services.AddMemoryCache();
+
+// Cấu hình Redis ConnectionMultiplexer (Singleton cho toàn bộ ứng dụng)
+var redisConnectionString = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379";
+builder.Services.AddSingleton<IConnectionMultiplexer>(sp => 
+    ConnectionMultiplexer.Connect(new ConfigurationOptions
+    {
+        EndPoints = { redisConnectionString },
+        AbortOnConnectFail = false, // Cho phép ứng dụng retry kết nối nếu Redis khởi động chậm hơn
+        ConnectTimeout = 5000,
+        SyncTimeout = 5000
+    }));
+
+// Đăng ký dịch vụ Distributed Lock
+builder.Services.AddScoped<IDistributedLockService, RedisDistributedLockService>();
 
 // Cấu hình Database
 builder.Services.AddDbContext<FlashTicketDbContext>(options =>

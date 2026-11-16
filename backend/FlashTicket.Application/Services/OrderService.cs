@@ -22,6 +22,7 @@ public class OrderService : IOrderService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
     private readonly ILogger<OrderService> _logger;
+    private readonly IDistributedLockService _distributedLockService;
 
     // Whitelist Map an toàn cho Order Query
     private static readonly Dictionary<string, Expression<Func<Order, object>>> OrderColumnMap = new(StringComparer.OrdinalIgnoreCase)
@@ -31,11 +32,16 @@ public class OrderService : IOrderService
         { "createdat", o => o.CreatedAt }
     };
 
-    public OrderService(IUnitOfWork unitOfWork, IMapper mapper, ILogger<OrderService> logger)
+    public OrderService(
+        IUnitOfWork unitOfWork, 
+        IMapper mapper, 
+        ILogger<OrderService> logger,
+        IDistributedLockService distributedLockService)
     {
         _unitOfWork = unitOfWork;
         _mapper = mapper;
         _logger = logger;
+        _distributedLockService = distributedLockService;
     }
 
     public async Task<OrderResponse> CreateOrderAsync(Guid userId, CreateOrderRequest request, CancellationToken cancellationToken = default)
@@ -48,101 +54,137 @@ public class OrderService : IOrderService
         // Sắp xếp các item theo TicketTypeId tăng dần để ngăn ngừa Deadlock khi khóa tài nguyên
         var sortedItems = request.Items.OrderBy(i => i.TicketTypeId).ToList();
 
-        // Bắt đầu Explicit Database Transaction qua Unit of Work
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        // Danh sách lưu trữ các lock đã giành được kèm theo giá trị bí mật để giải phóng ở finally
+        var acquiredLocks = new List<(string Key, string LockValue)>();
 
         try
         {
-            // Kiểm tra sự tồn tại của User
-            var users = await _unitOfWork.Users.FindAsync(u => u.Id == userId, cancellationToken);
-            var user = users.FirstOrDefault();
-            if (user == null)
-            {
-                throw new NotFoundException("User", userId);
-            }
-
-            decimal totalOrderPrice = 0;
-            var orderDetails = new List<OrderDetail>();
-            var order = new Order
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                CreatedAt = DateTime.UtcNow
-            };
-
+            // 1. IN-MEMORY GATEKEEPER: Xin cấp khóa phân tán trên Redis trước khi chạm vào Database
             foreach (var item in sortedItems)
             {
-                if (item.Quantity <= 0)
+                string lockKey = $"lock:ticket:{item.TicketTypeId}";
+
+                // Cấu hình: Khóa tự bốc hơi sau 7 giây, tối đa kiên nhẫn chờ 3 giây, thử lại mỗi 50ms
+                var lockValue = await _distributedLockService.AcquireLockAsync(
+                    key: lockKey,
+                    expiry: TimeSpan.FromSeconds(7),
+                    waitTime: TimeSpan.FromSeconds(3),
+                    retryDelay: TimeSpan.FromMilliseconds(50),
+                    cancellationToken: cancellationToken);
+
+                if (lockValue == null)
                 {
-                    throw new BadRequestException("Số lượng đặt mua phải lớn hơn 0.");
+                    _logger.LogWarning("Tranh chấp cao độ: Không thể lấy được Lock cho hạng vé {TicketTypeId} của User {UserId}", item.TicketTypeId, userId);
+                    throw new BadRequestException("Hệ thống đang xử lý lượng lớn giao dịch cho hạng vé này, vui lòng thử lại sau vài giây!");
                 }
 
-                // 1. Fetch dữ liệu thực tế từ DB và áp dụng Pessimistic Lock (UPDLOCK, ROWLOCK)
-                var ticket = await _unitOfWork.Tickets.GetByIdWithLockAsync(item.TicketTypeId, cancellationToken);
-                if (ticket == null)
-                {
-                    throw new NotFoundException("TicketType", item.TicketTypeId);
-                }
-
-                // 2. Kiểm tra số lượng tồn kho (AvailableQuantity) sau khi đã sở hữu Lock
-                if (ticket.AvailableQuantity < item.Quantity)
-                {
-                    throw new BadRequestException($"Loại vé '{ticket.TicketType}' không đủ số lượng tồn kho. Hiện còn: {ticket.AvailableQuantity} vé.");
-                }
-
-                // 3. Trừ số lượng tồn kho thực tế của Vé
-                ticket.AvailableQuantity -= item.Quantity;
-                _unitOfWork.Tickets.Update(ticket);
-
-                // 4. Tạo chi tiết đơn hàng lưu thông tin snapshot tại thời điểm mua
-                var detail = new OrderDetail
-                {
-                    Id = Guid.NewGuid(),
-                    OrderId = order.Id,
-                    TicketId = ticket.Id,
-                    Price = ticket.Price, // Lấy giá từ DB
-                    Quantity = item.Quantity,
-                    Ticket = ticket
-                };
-
-                // Cộng dồn tổng giá trị đơn hàng
-                totalOrderPrice += detail.Price * detail.Quantity;
-                orderDetails.Add(detail);
-
-                // 5. Tự động sinh ra N chiếc vé cá thể (TicketItem) mang mã QR riêng biệt cho từng vé
-                for (int i = 0; i < item.Quantity; i++)
-                {
-                    var ticketItem = new TicketItem(order.Id, ticket.Id, userId);
-                    await _unitOfWork.TicketItems.AddAsync(ticketItem, cancellationToken);
-                }
+                acquiredLocks.Add((lockKey, lockValue));
             }
 
-            // 5. Gán tổng tiền và danh sách chi tiết vào Order
-            order.TotalPrice = totalOrderPrice;
-            order.OrderDetails = orderDetails;
+            // 2. Bắt đầu Explicit Database Transaction qua Unit of Work sau khi đã có toàn bộ lock Redis
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
-            // 6. Lưu thông tin Order vào Database
-            await _unitOfWork.Orders.AddAsync(order, cancellationToken);
-            
-            // Lưu và Commit Transaction
-            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+            try
+            {
+                // Kiểm tra sự tồn tại của User
+                var users = await _unitOfWork.Users.FindAsync(u => u.Id == userId, cancellationToken);
+                var user = users.FirstOrDefault();
+                if (user == null)
+                {
+                    throw new NotFoundException("User", userId);
+                }
 
-            // Mapper trả về Response
-            var response = _mapper.Map<OrderResponse>(order);
-            response.UserName = user.Name;
-            return response;
+                decimal totalOrderPrice = 0;
+                var orderDetails = new List<OrderDetail>();
+                var order = new Order
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = userId,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                foreach (var item in sortedItems)
+                {
+                    if (item.Quantity <= 0)
+                    {
+                        throw new BadRequestException("Số lượng đặt mua phải lớn hơn 0.");
+                    }
+
+                    // 1. Fetch dữ liệu thực tế từ DB và áp dụng Pessimistic Lock (UPDLOCK, ROWLOCK) - Defense in Depth
+                    var ticket = await _unitOfWork.Tickets.GetByIdWithLockAsync(item.TicketTypeId, cancellationToken);
+                    if (ticket == null)
+                    {
+                        throw new NotFoundException("TicketType", item.TicketTypeId);
+                    }
+
+                    // 2. Kiểm tra số lượng tồn kho (AvailableQuantity) sau khi đã sở hữu Lock
+                    if (ticket.AvailableQuantity < item.Quantity)
+                    {
+                        throw new BadRequestException($"Loại vé '{ticket.TicketType}' không đủ số lượng tồn kho. Hiện còn: {ticket.AvailableQuantity} vé.");
+                    }
+
+                    // 3. Trừ số lượng tồn kho thực tế của Vé
+                    ticket.AvailableQuantity -= item.Quantity;
+                    _unitOfWork.Tickets.Update(ticket);
+
+                    // 4. Tạo chi tiết đơn hàng lưu thông tin snapshot tại thời điểm mua
+                    var detail = new OrderDetail
+                    {
+                        Id = Guid.NewGuid(),
+                        OrderId = order.Id,
+                        TicketId = ticket.Id,
+                        Price = ticket.Price, // Lấy giá từ DB
+                        Quantity = item.Quantity,
+                        Ticket = ticket
+                    };
+
+                    // Cộng dồn tổng giá trị đơn hàng
+                    totalOrderPrice += detail.Price * detail.Quantity;
+                    orderDetails.Add(detail);
+
+                    // 5. Tự động sinh ra N chiếc vé cá thể (TicketItem) mang mã QR riêng biệt cho từng vé
+                    for (int i = 0; i < item.Quantity; i++)
+                    {
+                        var ticketItem = new TicketItem(order.Id, ticket.Id, userId);
+                        await _unitOfWork.TicketItems.AddAsync(ticketItem, cancellationToken);
+                    }
+                }
+
+                // 5. Gán tổng tiền và danh sách chi tiết vào Order
+                order.TotalPrice = totalOrderPrice;
+                order.OrderDetails = orderDetails;
+
+                // 6. Lưu thông tin Order vào Database
+                await _unitOfWork.Orders.AddAsync(order, cancellationToken);
+                
+                // Lưu và Commit Transaction
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                // Mapper trả về Response
+                var response = _mapper.Map<OrderResponse>(order);
+                response.UserName = user.Name;
+                return response;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Bắt ngoại lệ xung đột Optimistic Concurrency nếu có request khác can thiệp trước khi commit
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                throw new BadRequestException("Vé đang có người khác thao tác thanh toán hoặc đã hết số lượng. Vui lòng thử lại!");
+            }
+            catch (Exception)
+            {
+                // Bất kỳ lỗi gì khác xảy ra, lập tức Rollback toàn bộ
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                throw; // Re-throw Exception để Middleware bắt và bóc tách lỗi
+            }
         }
-        catch (DbUpdateConcurrencyException)
+        finally
         {
-            // Bắt ngoại lệ xung đột Optimistic Concurrency nếu có request khác can thiệp trước khi commit
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-            throw new BadRequestException("Vé đang có người khác thao tác thanh toán hoặc đã hết số lượng. Vui lòng thử lại!");
-        }
-        catch (Exception)
-        {
-            // Bất kỳ lỗi gì khác xảy ra, lập tức Rollback toàn bộ
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-            throw; // Re-throw Exception để Middleware bắt và bóc tách lỗi
+            // 3. BẮT BUỘC GIẢI PHÓNG TOÀN BỘ KHÓA ĐÃ LẤY TRONG KHỐI FINALLY
+            foreach (var (key, lockValue) in acquiredLocks)
+            {
+                await _distributedLockService.ReleaseLockAsync(key, lockValue);
+            }
         }
     }
 

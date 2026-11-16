@@ -91,7 +91,40 @@ Luôn tuân thủ các nguyên lý:
 * Không hardcode secrets trong code. Phải đưa vào cấu hình (`appsettings.json`, Environment Variables) và đọc thông qua `IConfiguration`.
 
 ---
+## Agentic Inquiry – Visual Flow Output
 
+After completing every non-trivial coding task, automatically generate and display a visual explanation of the implemented code directly in the current Claude Code conversation.
+
+### Required Output
+
+1. **Function Call Flow**
+   - Show which function calls which function.
+   - Trace the execution from entry point to final result.
+
+2. **Execution Flow**
+   - Display a Mermaid flowchart.
+   - Include processing steps, conditions, branches, database operations, and error handling.
+
+3. **Data Flow**
+   - Show how data moves between functions and components.
+
+### Display Rules
+- Render Mermaid diagrams directly in the Claude Code response.
+- Do NOT create Markdown files, HTML files, or other documentation files.
+- Do NOT save flow diagrams to the project.
+- Do NOT modify existing source code for visualization purposes.
+- Analyze actual implemented code, never invent execution paths.
+- Keep diagrams concise and readable.
+- Skip trivial changes.
+
+### Final Response
+After implementation and testing, display:
+1. Implementation summary.
+2. Function Call Flow.
+3. Execution Flowchart.
+4. Data Flow.
+5. Test results.
+--
 ## 🤖 Nguyên Tắc Tự Vấn Cho AI Trước Khi Viết Code
 
 Trước khi viết hoặc chỉnh sửa bất kỳ đoạn code nào, AI phải tự trả lời 7 câu hỏi kiểm tra:
