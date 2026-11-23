@@ -23,6 +23,7 @@ public class OrderService : IOrderService
     private readonly IMapper _mapper;
     private readonly ILogger<OrderService> _logger;
     private readonly IDistributedLockService _distributedLockService;
+    private readonly ITicketNotificationService _ticketNotificationService;
 
     // Whitelist Map an toàn cho Order Query
     private static readonly Dictionary<string, Expression<Func<Order, object>>> OrderColumnMap = new(StringComparer.OrdinalIgnoreCase)
@@ -36,12 +37,14 @@ public class OrderService : IOrderService
         IUnitOfWork unitOfWork, 
         IMapper mapper, 
         ILogger<OrderService> logger,
-        IDistributedLockService distributedLockService)
+        IDistributedLockService distributedLockService,
+        ITicketNotificationService ticketNotificationService)
     {
         _unitOfWork = unitOfWork;
         _mapper = mapper;
         _logger = logger;
         _distributedLockService = distributedLockService;
+        _ticketNotificationService = ticketNotificationService;
     }
 
     public async Task<OrderResponse> CreateOrderAsync(Guid userId, CreateOrderRequest request, CancellationToken cancellationToken = default)
@@ -96,6 +99,7 @@ public class OrderService : IOrderService
 
                 decimal totalOrderPrice = 0;
                 var orderDetails = new List<OrderDetail>();
+                var updatedStockList = new List<(Guid EventId, Guid TicketTypeId, int NewQuantity)>();
                 var order = new Order
                 {
                     Id = Guid.NewGuid(),
@@ -126,6 +130,7 @@ public class OrderService : IOrderService
                     // 3. Trừ số lượng tồn kho thực tế của Vé
                     ticket.AvailableQuantity -= item.Quantity;
                     _unitOfWork.Tickets.Update(ticket);
+                    updatedStockList.Add((ticket.EventId, ticket.Id, ticket.AvailableQuantity));
 
                     // 4. Tạo chi tiết đơn hàng lưu thông tin snapshot tại thời điểm mua
                     var detail = new OrderDetail
@@ -159,6 +164,12 @@ public class OrderService : IOrderService
                 
                 // Lưu và Commit Transaction
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                // 7. Bắn sự kiện thời gian thực thông báo tồn kho mới sau khi DB Transaction commit thành công
+                foreach (var update in updatedStockList)
+                {
+                    _ = _ticketNotificationService.NotifyStockUpdatedAsync(update.EventId, update.TicketTypeId, update.NewQuantity);
+                }
 
                 // Mapper trả về Response
                 var response = _mapper.Map<OrderResponse>(order);
@@ -252,6 +263,7 @@ public class OrderService : IOrderService
         {
             // 5. Duyệt qua từng OrderDetail, sắp xếp TicketId tăng dần để chống Deadlock
             var sortedDetails = order.OrderDetails.OrderBy(d => d.TicketId).ToList();
+            var updatedStockList = new List<(Guid EventId, Guid TicketTypeId, int NewQuantity)>();
 
             foreach (var detail in sortedDetails)
             {
@@ -265,6 +277,7 @@ public class OrderService : IOrderService
                 // Cập nhật khôi phục tồn kho vé (Symmetry with Checkout)
                 ticket.AvailableQuantity += detail.Quantity;
                 _unitOfWork.Tickets.Update(ticket);
+                updatedStockList.Add((ticket.EventId, ticket.Id, ticket.AvailableQuantity));
             }
 
             // 6. Chuyển trạng thái Order trong Domain Entity qua phương thức nghiệp vụ .Cancel(reason)
@@ -274,7 +287,13 @@ public class OrderService : IOrderService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            // 8. Trả về Response DTO
+            // 8. Bắn sự kiện thời gian thực thông báo tồn kho mới sau khi DB Transaction commit thành công
+            foreach (var update in updatedStockList)
+            {
+                _ = _ticketNotificationService.NotifyStockUpdatedAsync(update.EventId, update.TicketTypeId, update.NewQuantity);
+            }
+
+            // 9. Trả về Response DTO
             var response = _mapper.Map<OrderResponse>(order);
             if (order.User != null)
             {
@@ -399,6 +418,7 @@ public class OrderService : IOrderService
             {
                 // Sắp xếp các OrderDetails theo TicketId tăng dần để ngăn ngừa Deadlock khi xin Pessimistic Lock
                 var sortedDetails = order.OrderDetails.OrderBy(d => d.TicketId).ToList();
+                var updatedStockList = new List<(Guid EventId, Guid TicketTypeId, int NewQuantity)>();
 
                 foreach (var detail in sortedDetails)
                 {
@@ -409,6 +429,7 @@ public class OrderService : IOrderService
                         // Hoàn trả lại số lượng tồn kho
                         ticket.AvailableQuantity += detail.Quantity;
                         _unitOfWork.Tickets.Update(ticket);
+                        updatedStockList.Add((ticket.EventId, ticket.Id, ticket.AvailableQuantity));
                     }
                 }
 
@@ -418,6 +439,12 @@ public class OrderService : IOrderService
                 // Lưu thay đổi và Commit Transaction
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                // Bắn sự kiện thời gian thực thông báo tồn kho mới sau khi DB Transaction commit thành công
+                foreach (var update in updatedStockList)
+                {
+                    _ = _ticketNotificationService.NotifyStockUpdatedAsync(update.EventId, update.TicketTypeId, update.NewQuantity);
+                }
 
                 _logger.LogInformation("Đã thu hồi thành công đơn hàng hết hạn #{OrderId}.", order.Id);
             }

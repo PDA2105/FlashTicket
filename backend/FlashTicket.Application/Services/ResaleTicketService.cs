@@ -313,7 +313,7 @@ public class ResaleTicketService : IResaleTicketService
     }
 
     /// <summary>
-    /// Hàm ẩn danh tên người bán bảo vệ quyền riêng tư theo chuẩn Ticketbox (ví dụ: "Phạm Duy Anh" -> "Phạm D.***")
+    /// Hàm ẩn danh tên người bán bảo vệ quyền riêng tư theo chuẩn Ticketbox (ví dụ: "Nguyễn Văn A" -> "Nguyễn V.***")
     /// </summary>
     private static string MaskName(string? fullName)
     {

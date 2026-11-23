@@ -11,11 +11,14 @@ public class Order
     public string Status { get; private set; } = OrderStatus.Pending; // Pending, Paid, Cancelled, Expired
     public string? CancelReason { get; private set; }
     public DateTime? CancelledAt { get; private set; }
+    public string? PaymentTransactionId { get; private set; }
+    public DateTime? PaidAt { get; private set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Navigation Properties
     public virtual User User { get; set; } = null!;
     public virtual ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
+    public virtual ICollection<IssuedTicket> IssuedTickets { get; set; } = new List<IssuedTicket>();
 
     /// <summary>
     /// Domain Method: Chuyển trạng thái đơn hàng sang Cancelled
@@ -45,7 +48,7 @@ public class Order
     /// <summary>
     /// Domain Method: Chuyển trạng thái đơn hàng sang Paid (Đã thanh toán thành công)
     /// </summary>
-    public void CompletePayment()
+    public void CompletePayment(string? transactionId = null)
     {
         if (Status == OrderStatus.Paid)
         {
@@ -68,6 +71,8 @@ public class Order
         }
 
         Status = OrderStatus.Paid;
+        PaidAt = DateTime.UtcNow;
+        PaymentTransactionId = transactionId;
     }
 
     /// <summary>

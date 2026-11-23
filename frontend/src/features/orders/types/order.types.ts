@@ -1,3 +1,5 @@
+import type { IssuedTicketResponse } from '../../payments/types/payment.types';
+
 export interface OrderItemRequest {
   ticketTypeId: string;
   quantity: number;
@@ -20,10 +22,13 @@ export interface OrderResponse {
   userName: string;
   totalPrice: number;
   status: 'Pending' | 'Paid' | 'Cancelled' | 'Expired' | string;
+  paymentTransactionId?: string | null;
+  paidAt?: string | null;
   cancelReason?: string | null;
   cancelledAt?: string | null;
   createdAt: string;
   details: OrderItemResponse[];
+  issuedTickets?: IssuedTicketResponse[];
 }
 
 export interface CancelOrderRequest {
@@ -35,4 +40,5 @@ export interface OrderQueryParams {
   pageSize?: number;
   sortBy?: string;
 }
+
 

@@ -14,6 +14,7 @@ public interface IUnitOfWork : IDisposable
     IUserRepository Users { get; }
     IOrderRepository Orders { get; }
     ITicketItemRepository TicketItems { get; }
+    IIssuedTicketRepository IssuedTickets { get; }
     ITicketTransferHistoryRepository TicketTransferHistories { get; }
     ITicketResaleRepository TicketResales { get; }
 

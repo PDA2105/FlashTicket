@@ -16,6 +16,10 @@ using FlashTicket.Application.Services;
 using FlashTicket.Infrastructure.Services;
 using FlashTicket.Application.Common.Mappings;
 using StackExchange.Redis;
+using FlashTicket.API.Hubs;
+using FlashTicket.API.Services;
+using Scalar.AspNetCore;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +27,43 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. ĐĂNG KÝ CÁC DỊCH VỤ (DI CONTAINER)
 // ==========================================
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, context, cancellationToken) =>
+    {
+        document.Info = new()
+        {
+            Title = "FlashTicket API - High-Concurrency Ticketing Platform",
+            Version = "v1",
+            Description = "Nền tảng săn vé sự kiện trực tuyến tốc độ cao với Redis Distributed Lock, SignalR Realtime và Cổng thanh toán VNPay Sandbox."
+        };
+
+        var bearerScheme = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Nhập JWT Token của bạn để xác thực API (ví dụ: Bearer {token})"
+        };
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes["Bearer"] = bearerScheme;
+
+        var securityRequirement = new OpenApiSecurityRequirement
+        {
+            {
+                new OpenApiSecuritySchemeReference("Bearer"),
+                new List<string>()
+            }
+        };
+
+        document.Security ??= new List<OpenApiSecurityRequirement>();
+        document.Security.Add(securityRequirement);
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddControllers();
 
 // Cấu hình CORS (Cross-Origin Resource Sharing) đọc từ IConfiguration (hỗ trợ cả dev :5173 và Docker Nginx :3000/:80)
@@ -60,6 +100,10 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
 // Đăng ký dịch vụ Distributed Lock
 builder.Services.AddScoped<IDistributedLockService, RedisDistributedLockService>();
 
+// Cấu hình SignalR Hub thời gian thực
+builder.Services.AddSignalR();
+builder.Services.AddScoped<ITicketNotificationService, TicketNotificationService>();
+
 // Cấu hình Database
 builder.Services.AddDbContext<FlashTicketDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -81,6 +125,8 @@ builder.Services.AddScoped<IEventService, EventService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IResaleTicketService, ResaleTicketService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IIssuedTicketRepository, IssuedTicketRepository>();
 
 // Đăng ký Background Worker chạy ngầm định kỳ
 builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
@@ -136,10 +182,18 @@ if (!isRunningInContainer)
 // Kích hoạt phục vụ tập tin tĩnh (phục vụ ảnh upload trong wwwroot)
 app.UseStaticFiles();
 
-// BƯỚC 3: Cấu hình môi trường Development
-if (app.Environment.IsDevelopment())
+// BƯỚC 3: Cấu hình OpenAPI & Scalar Interactive API Documentation
+var enableApiDocs = builder.Configuration.GetValue<bool>("EnableApiDocs", true);
+if (app.Environment.IsDevelopment() || enableApiDocs)
 {
     app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options
+            .WithTitle("FlashTicket API Reference")
+            .WithTheme(ScalarTheme.Moon)
+            .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+    });
 }
 
 // BƯỚC 4: Kích hoạt CORS (Bắt buộc đứng TRƯỚC Authentication & Authorization để Preflight OPTIONS thành công!)
@@ -151,6 +205,9 @@ app.UseAuthorization();
 
 // BƯỚC 6: Định tuyến đến các API Controller
 app.MapControllers();
+
+// BƯỚC 7: Định tuyến SignalR WebSocket Hubs
+app.MapHub<TicketHub>("/hubs/tickets");
 
 // ==========================================
 // 3. TỰ ĐỘNG ÁP DỤNG MIGRATIONS & CHẠY ỨNG DỤNG

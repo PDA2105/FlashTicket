@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { eventApi } from '../api/eventApi';
 import type { EventDetailDto } from '../types/event.types';
 import { TicketSelector } from '../components/TicketSelector';
+import { useTicketRealtime } from '../hooks/useTicketRealtime';
 import { orderApi } from '../../orders/api/orderApi';
 import { useAuthStore } from '../../auth/stores/authStore';
 import {
@@ -41,6 +42,40 @@ export const EventDetailPage: React.FC = () => {
   // State giỏ vé: map { [ticketTypeId: string]: number }
   const [selectedTickets, setSelectedTickets] = useState<Record<string, number>>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Lắng nghe cập nhật tồn kho vé thời gian thực qua SignalR Hub
+  const { isConnected } = useTicketRealtime({
+    eventId: id,
+    onStockUpdated: (update) => {
+      // 1. Cập nhật ngay lập tức availableQuantity trong state của Event
+      setEvent((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          tickets: prev.tickets.map((t) =>
+            t.id.toLowerCase() === update.ticketTypeId.toLowerCase()
+              ? { ...t, availableQuantity: update.availableQuantity }
+              : t
+          ),
+        };
+      });
+
+      // 2. Nếu người dùng đang chọn số lượng lớn hơn số vé còn lại sau khi cập nhật, tự động điều chỉnh
+      setSelectedTickets((prev) => {
+        const currentSelected = prev[update.ticketTypeId] || 0;
+        if (currentSelected > update.availableQuantity) {
+          toast(`Hạng vé vừa được cập nhật. Số lượng còn lại: ${update.availableQuantity}`, {
+            icon: '⚡',
+          });
+          return {
+            ...prev,
+            [update.ticketTypeId]: Math.max(0, update.availableQuantity),
+          };
+        }
+        return prev;
+      });
+    },
+  });
 
   // Tải thông tin sự kiện
   const fetchEventDetail = useCallback(async (isSilent = false) => {
@@ -382,6 +417,21 @@ export const EventDetailPage: React.FC = () => {
           {/* Cột phải (1/3): Bảng chọn vé & Sticky Checkout Bar */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-lg border border-[#E4E4E7] p-5 shadow-xs">
+              {/* Real-time Indicator Badge */}
+              <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#F4F4F5]">
+                <span className="text-xs font-semibold text-[#71717A]">Kho vé trực tiếp</span>
+                <div className="flex items-center gap-2 text-xs font-medium">
+                  <span
+                    className={`inline-block w-2.5 h-2.5 rounded-full ${
+                      isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
+                    }`}
+                  />
+                  <span className={isConnected ? 'text-emerald-600 font-semibold' : 'text-gray-500'}>
+                    {isConnected ? 'Cập nhật trực tiếp' : 'Đang kết nối kho vé...'}
+                  </span>
+                </div>
+              </div>
+
               <TicketSelector
                 tickets={event.tickets || []}
                 selectedTickets={selectedTickets}

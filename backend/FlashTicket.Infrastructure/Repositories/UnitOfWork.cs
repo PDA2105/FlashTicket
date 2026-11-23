@@ -16,6 +16,7 @@ public class UnitOfWork : IUnitOfWork
     private IUserRepository? _users;
     private IOrderRepository? _orders;
     private ITicketItemRepository? _ticketItems;
+    private IIssuedTicketRepository? _issuedTickets;
     private ITicketTransferHistoryRepository? _ticketTransferHistories;
     private ITicketResaleRepository? _ticketResales;
 
@@ -38,6 +39,9 @@ public class UnitOfWork : IUnitOfWork
 
     public ITicketItemRepository TicketItems
         => _ticketItems ??= new TicketItemRepository(_context);
+
+    public IIssuedTicketRepository IssuedTickets
+        => _issuedTickets ??= new IssuedTicketRepository(_context);
 
     public ITicketTransferHistoryRepository TicketTransferHistories
         => _ticketTransferHistories ??= new TicketTransferHistoryRepository(_context);

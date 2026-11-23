@@ -27,6 +27,9 @@ public class OrderRepository : GenericRepository<Order>, IOrderRepository
             .Include(o => o.OrderDetails)
                 .ThenInclude(od => od.Ticket)
                     .ThenInclude(t => t.Event)
+            .Include(o => o.IssuedTickets)
+                .ThenInclude(it => it.TicketType)
+                    .ThenInclude(t => t.Event)
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
     }
 

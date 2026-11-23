@@ -1,0 +1,1203 @@
+{
+  "info": {
+    "_postman_id": "7b89f012-3456-4abc-89ef-0123456789ab",
+    "name": "FlashTicket - High-Concurrency Ticketing API",
+    "description": "Chuẩn hóa tài liệu kỹ thuật kiểm thử API cho nền tảng FlashTicket (.NET 10 Clean Architecture). Đầy đủ các phân hệ: Auth, Events, Orders, Payments, Tickets Wallet, Resale Market, và Admin Portal.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Authentication",
+      "description": "Phân hệ xác thực tài khoản, phân quyền Role (Customer / Admin) và cấp phát JWT Token.",
+      "item": [
+        {
+          "name": "1.1. Login (Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set('accessToken', json.token);",
+                  "    pm.environment.set('userId', json.id);",
+                  "    console.log('Customer JWT Token saved to environment variable');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@flashticket.com\",\n  \"password\": \"Customer@123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Đăng nhập tài khoản khách hàng. Tự động lưu accessToken vào biến môi trường."
+          }
+        },
+        {
+          "name": "1.2. Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set('adminToken', json.token);",
+                  "    console.log('Admin JWT Token saved to environment variable');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@flashticket.com\",\n  \"password\": \"Admin@123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Đăng nhập tài khoản Quản trị viên (Admin). Tự động lưu adminToken vào biến môi trường."
+          }
+        },
+        {
+          "name": "1.3. Register New Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nguy\\u1ec5n V\\u0103n Test\",\n  \"email\": \"user_test_{{$randomInt}}@flashticket.com\",\n  \"password\": \"Password123!\",\n  \"phoneNumber\": \"0987654321\",\n  \"address\": \"H\\u00e0 N\\u1ed9i, Vi\\u1ec7t Nam\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Đăng ký tài khoản khách hàng mới vào hệ thống."
+          }
+        },
+        {
+          "name": "1.4. Forgot Password - Send OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@flashticket.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password",
+                "send-otp"
+              ]
+            },
+            "description": "Gửi mã xác thực OTP 6 số đến địa chỉ email (Hạn 3 phút, cooldown 60s)."
+          }
+        },
+        {
+          "name": "1.5. Forgot Password - Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@flashticket.com\",\n  \"otp\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password",
+                "verify-otp"
+              ]
+            },
+            "description": "Kiểm tra mã OTP để nhận resetToken đổi mật khẩu."
+          }
+        },
+        {
+          "name": "1.6. Forgot Password - Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@flashticket.com\",\n  \"resetToken\": \"your_reset_token_here\",\n  \"newPassword\": \"NewPassword@123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password",
+                "reset-password"
+              ]
+            },
+            "description": "Thiết lập mật khẩu mới sau khi xác thực OTP thành công."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Events (Public Catalog)",
+      "description": "Phân hệ tra cứu sự kiện, phân trang, danh mục nổi bật dành cho mọi khách tham quan (Public API).",
+      "item": [
+        {
+          "name": "2.1. Get Paged Events Catalog",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    if (json.items && json.items.length > 0) {",
+                  "        pm.environment.set('eventId', json.items[0].id);",
+                  "        if (json.items[0].tickets && json.items[0].tickets.length > 0) {",
+                  "            pm.environment.set('ticketTypeId', json.items[0].tickets[0].id);",
+                  "        }",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events?pageIndex=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "pageIndex",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Lấy danh sách các sự kiện đang mở bán, phân trang và tự động trích xuất eventId, ticketTypeId mẫu."
+          }
+        },
+        {
+          "name": "2.2. Get Trending Events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events/trending?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "trending"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Lấy top các sự kiện xu hướng / bán chạy nhất."
+          }
+        },
+        {
+          "name": "2.3. Get Event Detail By Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{eventId}}"
+              ]
+            },
+            "description": "Xem chi tiết một sự kiện và danh sách hạng vé (VIP, Standard...)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Orders & Concurrency Control",
+      "description": "Phân hệ đặt vé, giữ vé 15 phút chống Race Condition và kiểm soát hàng tồn kho bằng Redis / Optimistic Concurrency.",
+      "item": [
+        {
+          "name": "3.1. Create Order (Hold Tickets - 15m Timeout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    pm.environment.set('orderId', json.orderId || json.id);",
+                  "    console.log('Order created successfully, orderId saved:', json.orderId || json.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"items\": [\n    {\n      \"ticketId\": \"{{ticketTypeId}}\",\n      \"quantity\": 1\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "description": "Tạo đơn hàng và tạm giữ vé trong 15 phút. Yêu cầu Role: Customer."
+          }
+        },
+        {
+          "name": "3.2. Get Order Detail",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Xem chi tiết một đơn hàng theo orderId."
+          }
+        },
+        {
+          "name": "3.3. Get My Orders History",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/my-orders?pageIndex=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "my-orders"
+              ],
+              "query": [
+                {
+                  "key": "pageIndex",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Xem lịch sử các đơn hàng của tài khoản đang đăng nhập."
+          }
+        },
+        {
+          "name": "3.4. Cancel Order (Rollback Inventory)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"\\u0110\\u1ed5i k\\u1ebf ho\\u1ea1ch c\\u00e1 nh\\u00e2n\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}",
+                "cancel"
+              ]
+            },
+            "description": "Hủy đơn hàng đang Pending và hoàn trả lại số lượng vé cho kho."
+          }
+        },
+        {
+          "name": "3.5. Pay Order (Direct Mark Paid)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}",
+                "pay"
+              ]
+            },
+            "description": "Chuyển trạng thái đơn hàng sang Paid trực tiếp và phát hành vé."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Payments & VNPay Gateway",
+      "description": "Tích hợp cổng thanh toán trực tuyến VNPay Sandbox, chữ ký mật mã HMAC-SHA512 và IPN Webhook.",
+      "item": [
+        {
+          "name": "4.1. Create VNPay Payment URL",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/create-url/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "create-url",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Tạo đường link thanh toán có gắn chữ ký HMAC-SHA512 sang cổng VNPay Sandbox."
+          }
+        },
+        {
+          "name": "4.2. VNPay IPN Webhook (Simulation)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/vnpay-ipn?vnp_ResponseCode=00&vnp_TxnRef={{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "vnpay-ipn"
+              ],
+              "query": [
+                {
+                  "key": "vnp_ResponseCode",
+                  "value": "00"
+                },
+                {
+                  "key": "vnp_TxnRef",
+                  "value": "{{orderId}}"
+                }
+              ]
+            },
+            "description": "Mô phỏng Webhook IPN do máy chủ VNPay gọi sang để xác nhận thanh toán."
+          }
+        },
+        {
+          "name": "4.3. Get Issued Tickets By Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    if (Array.isArray(json) && json.length > 0) {",
+                  "        pm.environment.set('ticketItemId', json[0].id);",
+                  "        pm.environment.set('qrCodeToken', json[0].ticketCode);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/orders/{{orderId}}/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "orders",
+                "{{orderId}}",
+                "tickets"
+              ]
+            },
+            "description": "Lấy danh sách vé điện tử đã phát hành kèm mã QR Token sau khi thanh toán thành công."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Tickets Management (Wallet & Gate)",
+      "description": "Phân hệ quản lý vé điện tử cá nhân, chuyển nhượng vé cho bạn bè và quét mã QR check-in tại cổng sự kiện.",
+      "item": [
+        {
+          "name": "5.1. Get My Tickets (E-Tickets Wallet)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    if (Array.isArray(json) && json.length > 0) {",
+                  "        pm.environment.set('ticketItemId', json[0].id);",
+                  "        pm.environment.set('qrCodeToken', json[0].qrCodeToken || json[0].ticketCode);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/my-tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "my-tickets"
+              ]
+            },
+            "description": "Lấy danh sách tất cả vé điện tử trong ví cá nhân của người dùng."
+          }
+        },
+        {
+          "name": "5.2. Get Tickets By Order Id",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/order/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "order",
+                "{{orderId}}"
+              ]
+            },
+            "description": "Tra cứu vé điện tử chi tiết theo mã đơn hàng (Route: api/tickets/order/{orderId})."
+          }
+        },
+        {
+          "name": "5.3. Transfer Ticket to Friend",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticketItemId\": \"{{ticketItemId}}\",\n  \"receiverEmail\": \"friend@flashticket.com\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tickets/transfer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "transfer"
+              ]
+            },
+            "description": "Chuyển quyền sở hữu vé cho bạn bè qua email (giới hạn tối đa 2 lần để chống phe vé)."
+          }
+        },
+        {
+          "name": "5.4. Check-in Ticket at Gate (Scanner)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"qrCodeToken\": \"{{qrCodeToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tickets/check-in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tickets",
+                "check-in"
+              ]
+            },
+            "description": "Nhân viên cổng quét mã QR để soát vé vào cổng sự kiện."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Resale Tickets (Marketplace)",
+      "description": "Sàn giao dịch bán lại vé chính hãng Resale. Route chính xác: api/resale-tickets.",
+      "item": [
+        {
+          "name": "6.1. Get Events with Resale Tickets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/resale-tickets/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resale-tickets",
+                "events"
+              ]
+            },
+            "description": "Lấy danh sách các sự kiện hiện đang có vé pass lại trên sàn Resale (Public)."
+          }
+        },
+        {
+          "name": "6.2. Get Resale Listings of Event",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var json = pm.response.json();",
+                  "    if (Array.isArray(json) && json.length > 0) {",
+                  "        pm.environment.set('resaleListingId', json[0].id);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/resale-tickets/events/{{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resale-tickets",
+                "events",
+                "{{eventId}}"
+              ]
+            },
+            "description": "Lấy danh sách các vé đang rao bán lại của một sự kiện cụ thể."
+          }
+        },
+        {
+          "name": "6.3. Post Ticket to Resale Market",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticketItemId\": \"{{ticketItemId}}\",\n  \"resalePrice\": 500000,\n  \"note\": \"Pass l\\u1ea1i gi\\u00e1 h\\u1eefu ngh\\u1ecb do b\\u1eadn c\\u00f4ng t\\u00e1c\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resale-tickets/list",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resale-tickets",
+                "list"
+              ]
+            },
+            "description": "Đăng bán lại một chiếc vé chưa sử dụng lên sàn Resale."
+          }
+        },
+        {
+          "name": "6.4. Purchase Resale Ticket",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/resale-tickets/{{resaleListingId}}/purchase",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resale-tickets",
+                "{{resaleListingId}}",
+                "purchase"
+              ]
+            },
+            "description": "Mua lại vé chuyển nhượng an toàn trên sàn Resale (Hệ thống tự động hủy mã cũ và cấp mã vé mới)."
+          }
+        },
+        {
+          "name": "6.5. Cancel Resale Listing by ID",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/resale-tickets/{{resaleListingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resale-tickets",
+                "{{resaleListingId}}",
+                "cancel"
+              ]
+            },
+            "description": "Hủy niêm yết bán lại vé và khôi phục mã QR vé cho người bán."
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Admin Portal (Management & Reports)",
+      "description": "Phân hệ báo cáo tài chính, quản lý sự kiện và vận hành dành riêng cho Quản trị viên (Role: Admin).",
+      "item": [
+        {
+          "name": "7.1. Get Financial Statistics",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/finance?commissionRate=0.05",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "finance"
+              ],
+              "query": [
+                {
+                  "key": "commissionRate",
+                  "value": "0.05"
+                }
+              ]
+            },
+            "description": "Báo cáo doanh thu tài chính tổng hợp toàn hệ thống (Dành riêng cho Admin). Endpoint: api/admin/reports/finance."
+          }
+        },
+        {
+          "name": "7.2. Get Event Ticket Operations",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/events/{{eventId}}/ticket-operations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "events",
+                "{{eventId}}",
+                "ticket-operations"
+              ]
+            },
+            "description": "Báo cáo vận hành vé chi tiết theo sự kiện (Vé mua mới, vé đổi/check-in, vé bán lại)."
+          }
+        },
+        {
+          "name": "7.3. Admin Create Event",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"S\\u1ef1 Ki\\u1ec7n \\u00c2m Nh\\u1ea1c M\\u00f9a H\\u00e8 2026\",\n  \"description\": \"\\u0110\\u1ea1i nh\\u1ea1c h\\u1ed9i b\\u00f9ng n\\u1ed5 s\\u1ee9c tr\\u1ebb v\\u1edbi c\\u00e1c ng\\u00f4i sao V-Pop h\\u00e0ng \\u0111\\u1ea7u.\",\n  \"location\": \"S\\u00e2n v\\u1eadn \\u0111\\u1ed9ng Qu\\u00e2n khu 7, TP.HCM\",\n  \"startTime\": \"2026-08-15T19:00:00Z\",\n  \"endTime\": \"2026-08-15T23:00:00Z\",\n  \"tickets\": [\n    {\n      \"ticketType\": \"VIP\",\n      \"price\": 1200000,\n      \"totalQuantity\": 50\n    },\n    {\n      \"ticketType\": \"Standard\",\n      \"price\": 450000,\n      \"totalQuantity\": 200\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events"
+              ]
+            },
+            "description": "Admin tạo mới một sự kiện kèm các loại vé khởi tạo. Endpoint: POST api/events (Role: Admin)."
+          }
+        },
+        {
+          "name": "7.4. Admin Update Event",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"S\\u1ef1 Ki\\u1ec7n \\u00c2m Nh\\u1ea1c M\\u00f9a H\\u00e8 2026 (Updated)\",\n  \"description\": \"\\u0110\\u1ea1i nh\\u1ea1c h\\u1ed9i quy m\\u00f4 l\\u1edbn nh\\u1ea5t n\\u0103m 2026.\",\n  \"location\": \"S\\u00e2n v\\u1eadn \\u0111\\u1ed9ng M\\u1ef9 \\u0110\\u00ecnh, H\\u00e0 N\\u1ed9i\",\n  \"startTime\": \"2026-08-20T19:00:00Z\",\n  \"endTime\": \"2026-08-20T23:30:00Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/events/{{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{eventId}}"
+              ]
+            },
+            "description": "Admin cập nhật thông tin sự kiện. Endpoint: PUT api/events/{id} (Role: Admin)."
+          }
+        },
+        {
+          "name": "7.5. Admin Delete Event",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/events/{{eventId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{eventId}}"
+              ]
+            },
+            "description": "Admin xóa mềm (Soft Delete) sự kiện. Endpoint: DELETE api/events/{id} (Role: Admin)."
+          }
+        },
+        {
+          "name": "7.6. Upload Event Banner Image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "description": "Chọn file ảnh banner (.png, .jpg, .webp, tối đa 5MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/upload/image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "upload",
+                "image"
+              ]
+            },
+            "description": "Upload file hình ảnh Banner cho sự kiện lên thư mục wwwroot/uploads."
+          }
+        }
+      ]
+    }
+  ]
+}
