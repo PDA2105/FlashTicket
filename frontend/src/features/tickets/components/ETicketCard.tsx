@@ -248,7 +248,7 @@ export const ETicketCard: React.FC<ETicketCardProps> = ({
                     onClick={() => setIsCheckInModalOpen(true)}
                     className="w-full py-2 px-3 rounded-lg text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all flex items-center justify-center cursor-pointer shadow-2xs active:scale-[0.98]"
                   >
-                    <span>Đổi vé cứng / Check-in</span>
+                    <span>Mã QR Check-in / Vào cửa</span>
                   </button>
                 )}
               </>

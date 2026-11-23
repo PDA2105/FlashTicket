@@ -37,8 +37,9 @@ public class EventController : ControllerBase
         return Ok(result);
     }
 
-    // API Tải lên hình ảnh Poster / Banner cho Sự kiện (Hỗ trợ mọi kích thước và định dạng ảnh)
+    // API Tải lên hình ảnh Poster / Banner cho Sự kiện: Chỉ Admin mới có quyền gọi
     [HttpPost("upload-image")]
+    [Authorize(Roles = "Admin")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadEventImage(
         IFormFile? file,
@@ -56,11 +57,11 @@ public class EventController : ControllerBase
             throw new FlashTicket.Application.Exceptions.BadRequestException("Dung lượng tập tin ảnh không được vượt quá 10MB.");
         }
 
-        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".svg" };
+        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
         var fileExtension = System.IO.Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!allowedExtensions.Contains(fileExtension))
         {
-            throw new FlashTicket.Application.Exceptions.BadRequestException("Định dạng ảnh không hợp lệ. Vui lòng chọn ảnh định dạng: .jpg, .jpeg, .png, .webp, .gif, .bmp, .svg.");
+            throw new FlashTicket.Application.Exceptions.BadRequestException("Định dạng ảnh không hợp lệ. Vui lòng chọn ảnh định dạng: .jpg, .jpeg, .png, .webp.");
         }
 
         var webRoot = environment.WebRootPath ?? System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "wwwroot");

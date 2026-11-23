@@ -134,6 +134,7 @@ builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
 // Cấu hình Security Services 
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+builder.Services.AddScoped<IGoogleAuthService, GoogleAuthService>();
 
 // Cấu hình Authentication & JWT Bearer 
 builder.Services.AddAuthentication(options =>
@@ -182,8 +183,8 @@ if (!isRunningInContainer)
 // Kích hoạt phục vụ tập tin tĩnh (phục vụ ảnh upload trong wwwroot)
 app.UseStaticFiles();
 
-// BƯỚC 3: Cấu hình OpenAPI & Scalar Interactive API Documentation
-var enableApiDocs = builder.Configuration.GetValue<bool>("EnableApiDocs", true);
+// BƯỚC 3: Cấu hình OpenAPI & Scalar Interactive API Documentation (Mặc định chỉ mở ở môi trường Development)
+var enableApiDocs = builder.Configuration.GetValue<bool>("EnableApiDocs", false);
 if (app.Environment.IsDevelopment() || enableApiDocs)
 {
     app.MapOpenApi();

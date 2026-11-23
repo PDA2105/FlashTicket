@@ -13,10 +13,11 @@ namespace FlashTicket.API.Controllers;
 
 [ApiController]
 [Route("api/upload")]
+[Authorize(Roles = "Admin")]
 public class UploadController : ControllerBase
 {
     private readonly IWebHostEnvironment _environment;
-    private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".svg" };
+    private static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
 
     public UploadController(IWebHostEnvironment environment)
     {
@@ -24,7 +25,7 @@ public class UploadController : ControllerBase
     }
 
     /// <summary>
-    /// API Tải lên hình ảnh Poster / Banner cho Sự kiện
+    /// API Tải lên hình ảnh Poster / Banner cho Sự kiện (Dành riêng cho Admin)
     /// </summary>
     [HttpPost("image")]
     [Consumes("multipart/form-data")]
@@ -45,7 +46,7 @@ public class UploadController : ControllerBase
         var fileExtension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!AllowedExtensions.Contains(fileExtension))
         {
-            throw new BadRequestException("Định dạng ảnh không hợp lệ. Hệ thống chỉ hỗ trợ các định dạng: .jpg, .jpeg, .png, .webp, .gif.");
+            throw new BadRequestException("Định dạng ảnh không hợp lệ. Hệ thống chỉ hỗ trợ các định dạng: .jpg, .jpeg, .png, .webp.");
         }
 
         // 3. Chuẩn bị thư mục lưu trữ trong wwwroot/uploads/events

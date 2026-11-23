@@ -3,6 +3,7 @@ namespace FlashTicket.Application.DTOs;
 public record RegisterRequest(string Name, string Email, string Password);
 public record LoginRequest(string Email, string Password);
 public record GoogleLoginRequest(string IdToken);
+public record GoogleUserInfoDto(string Email, string Name, bool EmailVerified);
 public record ForgotPasswordRequest(string Email);
 public record ResetPasswordRequest(string Email, string NewPassword);
 

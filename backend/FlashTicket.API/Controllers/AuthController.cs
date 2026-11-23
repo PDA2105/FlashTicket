@@ -20,19 +20,22 @@ public class AuthController : ControllerBase
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IEmailService _emailService;
     private readonly IMemoryCache _memoryCache;
+    private readonly IGoogleAuthService _googleAuthService;
     
     public AuthController(
         IUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
         IJwtTokenGenerator jwtTokenGenerator,
         IEmailService emailService,
-        IMemoryCache memoryCache)
+        IMemoryCache memoryCache,
+        IGoogleAuthService googleAuthService)
     {
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
         _emailService = emailService;
         _memoryCache = memoryCache;
+        _googleAuthService = googleAuthService;
     }
 
     private class OtpCacheEntry
@@ -121,73 +124,42 @@ public class AuthController : ControllerBase
     [HttpPost("google-login")]
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.IdToken))
+        // 1. Xác thực chữ ký mật mã, thời hạn và ClientId của Google ID Token qua Google Auth Service
+        var googleUser = await _googleAuthService.ValidateGoogleTokenAsync(request.IdToken, cancellationToken);
+
+        // 2. Tìm hoặc tạo mới tài khoản User tương ứng
+        var normalizedEmail = googleUser.Email.Trim().ToLowerInvariant();
+        var users = await _unitOfWork.Users.FindAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
+        var user = users.FirstOrDefault();
+
+        if (user == null)
         {
-            return BadRequest(new { Message = "Mã xác thực Google (IdToken) không được để trống." });
+            // Người dùng lần đầu đăng nhập Google -> Tự động kích hoạt tài khoản Customer
+            user = new User
+            {
+                Id = Guid.NewGuid(),
+                Name = googleUser.Name,
+                Email = normalizedEmail,
+                PasswordHash = _passwordHasher.HashPassword(Guid.NewGuid().ToString("N")), // Mật khẩu ngẫu nhiên an toàn
+                Role = UserRoles.Customer
+            };
+
+            await _unitOfWork.Users.AddAsync(user, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        try
-        {
-            // 1. Phân giải JWT từ Google Client ID Token
-            var handler = new JwtSecurityTokenHandler();
-            if (!handler.CanReadToken(request.IdToken))
-            {
-                return BadRequest(new { Message = "Mã xác thực Google không hợp lệ." });
-            }
+        // 3. Sinh token hệ thống FlashTicket cho người dùng
+        var token = _jwtTokenGenerator.GenerateToken(user);
 
-            var jwtToken = handler.ReadJwtToken(request.IdToken);
+        var response = new AuthResponse(
+            user.Id,
+            user.Name,
+            user.Email,
+            user.Role,
+            token
+        );
 
-            var emailClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "email")?.Value;
-            var nameClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "name")?.Value ?? "Google User";
-            var emailVerifiedClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "email_verified")?.Value;
-
-            if (string.IsNullOrEmpty(emailClaim))
-            {
-                return BadRequest(new { Message = "Không tìm thấy thông tin email từ tài khoản Google." });
-            }
-
-            if (emailVerifiedClaim != null && !bool.TryParse(emailVerifiedClaim, out var isVerified) && !isVerified)
-            {
-                return BadRequest(new { Message = "Email Google chưa được xác thực." });
-            }
-
-            // 2. Tìm hoặc tạo mới tài khoản User tương ứng
-            var users = await _unitOfWork.Users.FindAsync(u => u.Email == emailClaim, cancellationToken);
-            var user = users.FirstOrDefault();
-
-            if (user == null)
-            {
-                // Người dùng lần đầu đăng nhập Google -> Tự động kích hoạt tài khoản Customer
-                user = new User
-                {
-                    Id = Guid.NewGuid(),
-                    Name = nameClaim,
-                    Email = emailClaim,
-                    PasswordHash = _passwordHasher.HashPassword(Guid.NewGuid().ToString("N")), // Mật khẩu ngẫu nhiên an toàn
-                    Role = UserRoles.Customer
-                };
-
-                await _unitOfWork.Users.AddAsync(user, cancellationToken);
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-
-            // 3. Sinh token hệ thống FlashTicket cho người dùng
-            var token = _jwtTokenGenerator.GenerateToken(user);
-
-            var response = new AuthResponse(
-                user.Id,
-                user.Name,
-                user.Email,
-                user.Role,
-                token
-            );
-
-            return Ok(response);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { Message = "Lỗi khi xử lý đăng nhập Google: " + ex.Message });
-        }
+        return Ok(response);
     }
 
     // =========================================================================

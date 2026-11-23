@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, AlertCircle, Loader2, Copy, Check } from 'lucide-react';
+import { X, CheckCircle2, AlertCircle, Loader2, Copy, Check, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ticketApi } from '../api/ticketApi';
 import type { TicketItemResponse } from '../types/ticket.types';
+import { useAuthStore } from '../../auth/stores/authStore';
 
 interface CheckInModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export const CheckInModal: React.FC<CheckInModalProps> = ({
 }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
+  const role = useAuthStore((state) => state.role);
+  const canPerformCheckIn = role === 'Admin' || role === 'Staff';
 
   if (!isOpen || !ticket) return null;
 
@@ -146,9 +149,16 @@ export const CheckInModal: React.FC<CheckInModalProps> = ({
             )}
           </div>
 
-          <p className="text-[11px] text-[#71717A] italic leading-relaxed">
-            * Đưa màn hình mã QR này lại gần máy quét của nhân viên soát vé. Nhấn nút dưới đây để xác nhận đổi vé cứng nếu bạn là nhân viên quầy.
-          </p>
+          {canPerformCheckIn ? (
+            <p className="text-[11px] text-[#71717A] italic leading-relaxed flex items-center gap-1.5 justify-center">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#2DC275]" />
+              <span>Chế độ nhân viên soát vé (Staff/Admin): Quét mã QR hoặc nhấn nút xác nhận đổi vé dưới đây.</span>
+            </p>
+          ) : (
+            <p className="text-[11px] text-[#71717A] italic leading-relaxed">
+              * Vui lòng xuất trình mã QR này tại quầy để nhân viên soát vé quét xác thực vào cửa sự kiện.
+            </p>
+          )}
         </div>
 
         {/* Modal Footer */}
@@ -162,24 +172,26 @@ export const CheckInModal: React.FC<CheckInModalProps> = ({
             Đóng lại
           </button>
 
-          <button
-            type="button"
-            onClick={handleCheckIn}
-            disabled={isSubmitting || ticket.isUsed}
-            className="px-5 py-2.5 rounded-lg text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98]"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang xác thực...</span>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Xác nhận đổi vé cứng</span>
-              </>
-            )}
-          </button>
+          {canPerformCheckIn && (
+            <button
+              type="button"
+              onClick={handleCheckIn}
+              disabled={isSubmitting || ticket.isUsed}
+              className="px-5 py-2.5 rounded-lg text-xs font-bold text-[#000000] bg-[#2DC275] hover:bg-[#26AD67] transition-all disabled:opacity-50 flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-[0.98]"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang xác thực...</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Xác nhận đổi vé cứng</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

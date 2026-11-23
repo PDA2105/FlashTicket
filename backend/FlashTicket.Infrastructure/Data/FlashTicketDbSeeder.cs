@@ -78,6 +78,16 @@ public static class FlashTicketDbSeeder
                 Role = UserRoles.Customer,
                 CreatedAt = DateTime.UtcNow
             });
+
+            usersToSeed.Add(new User
+            {
+                Id = Guid.NewGuid(),
+                Name = "Nhân Viên Soát Vé",
+                Email = "staff@flashticket.com",
+                PasswordHash = passwordHasher.HashPassword("Staff@123456"),
+                Role = UserRoles.Staff,
+                CreatedAt = DateTime.UtcNow
+            });
         }
 
         await dbContext.Users.AddRangeAsync(usersToSeed, cancellationToken);

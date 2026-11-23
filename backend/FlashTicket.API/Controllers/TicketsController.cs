@@ -95,10 +95,10 @@ public class TicketsController : ControllerBase
     }
 
     /// <summary>
-    /// Endpoint Soát vé / Đổi vé cứng tại cổng bằng cách quét mã QR Code Token
+    /// Endpoint Soát vé / Đổi vé cứng tại cổng bằng cách quét mã QR Code Token (Chỉ dành cho Admin và Nhân viên Staff)
     /// </summary>
     [HttpPost("check-in")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Staff")]
     [ProducesResponseType(typeof(CheckInTicketResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

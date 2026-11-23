@@ -61,8 +61,10 @@ public class PaymentService : IPaymentService
             throw new BadRequestException("Thời hạn giữ vé 15 phút của đơn hàng đã kết thúc. Vui lòng đặt vé lại.");
         }
 
-        var tmnCode = _configuration["VnPay:TmnCode"] ?? "2QXUI4B4";
-        var hashSecret = _configuration["VnPay:HashSecret"] ?? "RAOCTFOALVNWYVZISYTFDYWVLZNTXQIK";
+        var tmnCode = _configuration["VnPay:TmnCode"] 
+            ?? throw new InvalidOperationException("VnPay:TmnCode chưa được cấu hình.");
+        var hashSecret = _configuration["VnPay:HashSecret"] 
+            ?? throw new InvalidOperationException("VnPay:HashSecret chưa được cấu hình.");
         var baseUrl = _configuration["VnPay:BaseUrl"] ?? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
         var returnUrl = _configuration["VnPay:ReturnUrl"] ?? "http://localhost:3000/payment-result";
 
@@ -96,7 +98,8 @@ public class PaymentService : IPaymentService
         IDictionary<string, string> queryParams, 
         CancellationToken cancellationToken = default)
     {
-        var hashSecret = _configuration["VnPay:HashSecret"] ?? "RAOCTFOALVNWYVZISYTFDYWVLZNTXQIK";
+        var hashSecret = _configuration["VnPay:HashSecret"] 
+            ?? throw new InvalidOperationException("VnPay:HashSecret chưa được cấu hình.");
         var vnpay = new VnPayLibrary();
 
         foreach (var (key, value) in queryParams)

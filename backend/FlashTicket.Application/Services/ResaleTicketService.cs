@@ -14,11 +14,16 @@ namespace FlashTicket.Application.Services;
 public class ResaleTicketService : IResaleTicketService
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDistributedLockService _distributedLockService;
     private readonly ILogger<ResaleTicketService> _logger;
 
-    public ResaleTicketService(IUnitOfWork unitOfWork, ILogger<ResaleTicketService> logger)
+    public ResaleTicketService(
+        IUnitOfWork unitOfWork,
+        IDistributedLockService distributedLockService,
+        ILogger<ResaleTicketService> logger)
     {
         _unitOfWork = unitOfWork;
+        _distributedLockService = distributedLockService;
         _logger = logger;
     }
 
@@ -232,83 +237,106 @@ public class ResaleTicketService : IResaleTicketService
         Guid listingId,
         CancellationToken cancellationToken = default)
     {
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        string lockKey = $"lock:resale:{listingId}";
+
+        // 1. Xin cấp khóa phân tán Redis chống Race Condition khi nhiều người cùng bấm mua 1 vé
+        var lockValue = await _distributedLockService.AcquireLockAsync(
+            key: lockKey,
+            expiry: TimeSpan.FromSeconds(7),
+            waitTime: TimeSpan.FromSeconds(3),
+            retryDelay: TimeSpan.FromMilliseconds(50),
+            cancellationToken: cancellationToken);
+
+        if (lockValue == null)
+        {
+            _logger.LogWarning("Tranh chấp cao độ: Không thể lấy được Lock cho vé Resale {ListingId} của Buyer {BuyerId}", listingId, buyerId);
+            throw new BadRequestException("Vé này đang có người khác thao tác đặt mua. Vui lòng thử lại sau vài giây!");
+        }
 
         try
         {
-            var listing = await _unitOfWork.TicketResales.GetByIdWithDetailsAsync(listingId, cancellationToken);
-            if (listing == null)
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+
+            try
             {
-                throw new NotFoundException("TicketResaleListing", listingId);
+                var listing = await _unitOfWork.TicketResales.GetByIdWithDetailsAsync(listingId, cancellationToken);
+                if (listing == null)
+                {
+                    throw new NotFoundException("TicketResaleListing", listingId);
+                }
+
+                if (listing.Status != ResaleListingStatus.Available || listing.TicketItem.IsUsed)
+                {
+                    throw new BadRequestException("Vé này đã được mua hoặc không còn mở bán trên sàn Resale.");
+                }
+
+                if (listing.SellerId == buyerId)
+                {
+                    throw new BadRequestException("Bạn không thể tự mua lại chiếc vé do chính bạn đăng bán.");
+                }
+
+                var buyer = await _unitOfWork.Users.GetByIdAsync(buyerId, cancellationToken);
+                if (buyer == null)
+                {
+                    throw new NotFoundException("User", buyerId);
+                }
+
+                var ticketItem = listing.TicketItem;
+                var oldQr = ticketItem.QrCodeToken;
+                var sellerId = listing.SellerId;
+
+                // 1. Chốt trạng thái mua trên Listing
+                listing.CompletePurchase(buyerId);
+
+                // 2. Chuyển quyền sở hữu vé sang người mua, hủy mã QR cũ, sinh mã QR mới
+                ticketItem.TransferTo(buyerId);
+
+                // 3. Ghi log kiểm toán chuyển nhượng
+                var transferHistory = new TicketTransferHistory
+                {
+                    Id = Guid.NewGuid(),
+                    TicketItemId = ticketItem.Id,
+                    FromUserId = sellerId,
+                    ToUserId = buyerId,
+                    OldQrCodeToken = oldQr,
+                    NewQrCodeToken = ticketItem.QrCodeToken,
+                    TransferredAt = DateTime.UtcNow
+                };
+
+                await _unitOfWork.TicketTransferHistories.AddAsync(transferHistory, cancellationToken);
+                _unitOfWork.TicketResales.Update(listing);
+                _unitOfWork.TicketItems.Update(ticketItem);
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+
+                _logger.LogInformation("Giao dịch mua vé Resale thành công! Vé #{TicketId} chuyển từ #{SellerId} sang #{BuyerId}.",
+                    ticketItem.Id, sellerId, buyerId);
+
+                var eventItem = ticketItem.Ticket?.Event;
+
+                return new PurchaseResaleTicketResponse(
+                    Success: true,
+                    Message: "Giao dịch mua vé chuyển nhượng thành công! Vé đã được bảo đảm và chuyển thẳng vào ví vé của bạn.",
+                    NewTicketItemId: ticketItem.Id,
+                    NewQrCodeToken: ticketItem.QrCodeToken,
+                    EventId: eventItem?.Id ?? Guid.Empty,
+                    EventTitle: eventItem?.Title ?? "Sự kiện",
+                    TicketTypeName: ticketItem.Ticket?.TicketType ?? "Vé sự kiện",
+                    PricePaid: listing.ResalePrice,
+                    PurchasedAt: DateTime.UtcNow
+                );
             }
-
-            if (listing.Status != ResaleListingStatus.Available || listing.TicketItem.IsUsed)
+            catch (Exception ex)
             {
-                throw new BadRequestException("Vé này đã được mua hoặc không còn mở bán trên sàn Resale.");
+                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                _logger.LogError(ex, "Lỗi khi xử lý mua vé Resale #{ListingId}.", listingId);
+                throw;
             }
-
-            if (listing.SellerId == buyerId)
-            {
-                throw new BadRequestException("Bạn không thể tự mua lại chiếc vé do chính bạn đăng bán.");
-            }
-
-            var buyer = await _unitOfWork.Users.GetByIdAsync(buyerId, cancellationToken);
-            if (buyer == null)
-            {
-                throw new NotFoundException("User", buyerId);
-            }
-
-            var ticketItem = listing.TicketItem;
-            var oldQr = ticketItem.QrCodeToken;
-            var sellerId = listing.SellerId;
-
-            // 1. Chốt trạng thái mua trên Listing
-            listing.CompletePurchase(buyerId);
-
-            // 2. Chuyển quyền sở hữu vé sang người mua, hủy mã QR cũ, sinh mã QR mới
-            ticketItem.TransferTo(buyerId);
-
-            // 3. Ghi log kiểm toán chuyển nhượng
-            var transferHistory = new TicketTransferHistory
-            {
-                Id = Guid.NewGuid(),
-                TicketItemId = ticketItem.Id,
-                FromUserId = sellerId,
-                ToUserId = buyerId,
-                OldQrCodeToken = oldQr,
-                NewQrCodeToken = ticketItem.QrCodeToken,
-                TransferredAt = DateTime.UtcNow
-            };
-
-            await _unitOfWork.TicketTransferHistories.AddAsync(transferHistory, cancellationToken);
-            _unitOfWork.TicketResales.Update(listing);
-            _unitOfWork.TicketItems.Update(ticketItem);
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _unitOfWork.CommitTransactionAsync(cancellationToken);
-
-            _logger.LogInformation("Giao dịch mua vé Resale thành công! Vé #{TicketId} chuyển từ #{SellerId} sang #{BuyerId}.",
-                ticketItem.Id, sellerId, buyerId);
-
-            var eventItem = ticketItem.Ticket?.Event;
-
-            return new PurchaseResaleTicketResponse(
-                Success: true,
-                Message: "Giao dịch mua vé chuyển nhượng thành công! Vé đã được bảo đảm và chuyển thẳng vào ví vé của bạn.",
-                NewTicketItemId: ticketItem.Id,
-                NewQrCodeToken: ticketItem.QrCodeToken,
-                EventId: eventItem?.Id ?? Guid.Empty,
-                EventTitle: eventItem?.Title ?? "Sự kiện",
-                TicketTypeName: ticketItem.Ticket?.TicketType ?? "Vé sự kiện",
-                PricePaid: listing.ResalePrice,
-                PurchasedAt: DateTime.UtcNow
-            );
         }
-        catch (Exception ex)
+        finally
         {
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-            _logger.LogError(ex, "Lỗi khi xử lý mua vé Resale #{ListingId}.", listingId);
-            throw;
+            await _distributedLockService.ReleaseLockAsync(lockKey, lockValue);
         }
     }
 
