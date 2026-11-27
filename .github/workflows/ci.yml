@@ -1,0 +1,194 @@
+name: CI
+
+# Chạy mọi PR, mỗi lần push vào main hoặc chạy tay.
+# Chỉ build/test phần bị ảnh hưởng (path filter); job `ci-gate` là check bắt buộc duy nhất cho branch protection.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Push thêm commit thì hủy lượt chạy cũ của cùng branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Quyền tối thiểu cho GITHUB_TOKEN.
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Xác định phần nào có thay đổi
+  # ---------------------------------------------------------------------------
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.pick.outputs.backend }}
+      frontend: ${{ steps.pick.outputs.frontend }}
+      docker: ${{ steps.pick.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared:
+              - '.github/workflows/ci.yml'
+              - 'docker-compose*.yml'
+              - '.env.example'
+            backend:
+              - 'backend/**'
+            frontend:
+              - 'frontend/**'
+
+      - id: pick
+        env:
+          CHANGED: ${{ steps.filter.outputs.changes }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          run_all() {
+            jq -e 'index("shared")' <<<"$CHANGED" >/dev/null || [ "$EVENT" = "workflow_dispatch" ]
+          }
+          flag() {
+            if run_all || jq -e --arg n "$1" 'index($n)' <<<"$CHANGED" >/dev/null; then
+              echo true
+            else
+              echo false
+            fi
+          }
+          {
+            echo "backend=$(flag backend)"
+            echo "frontend=$(flag frontend)"
+            echo "docker=$(flag backend || flag frontend || echo false)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 2. Backend
+  # ---------------------------------------------------------------------------
+  backend:
+    name: backend-ci
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: 'backend/**/*.csproj'
+
+      - name: Restore dependencies
+        run: dotnet restore FlashTicket.slnx
+
+      - name: Build solution (Release)
+        run: dotnet build FlashTicket.slnx --configuration Release --no-restore
+
+      - name: Run unit tests (nếu có project Test)
+        run: |
+          if find . -maxdepth 3 -name "*Test*.csproj" | grep -q .; then
+            dotnet test FlashTicket.slnx --configuration Release --no-build --nologo --verbosity minimal
+          else
+            echo "Chưa có project Test trong solution, bỏ qua bước dotnet test."
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 3. Frontend
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: frontend-ci
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint các file đã sửa trong PR (nợ cũ không chặn, build luôn chặn)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git diff -z --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" -- 'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
+            | xargs -0 -r -I{} sh -c 'printf "%s\0" "${1#frontend/}"' _ {} \
+            | xargs -0 -r npx eslint --quiet
+
+      - name: Type-check & Build production bundle
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # 4. Docker & Compose Validation
+  # ---------------------------------------------------------------------------
+  docker-check:
+    name: docker-check
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Kiểm tra cú pháp docker-compose.yml
+        run: docker compose --env-file .env.example config -q
+
+      - name: Build thử Backend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build thử Frontend Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # ---------------------------------------------------------------------------
+  # 5. Cổng duy nhất cho Branch Protection
+  #    Chỉ cho phép pass khi mọi job đều `success` hoặc `skipped`.
+  # ---------------------------------------------------------------------------
+  ci-gate:
+    if: always()
+    needs: [changes, backend, frontend, docker-check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Kiểm tra kết quả tất cả các job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e '[.[].result] | any(. != "success" and . != "skipped")' >/dev/null; then
+            echo "CI thất bại: có job bị lỗi, hủy hoặc timeout."
+            exit 1
+          fi
