@@ -20,6 +20,7 @@ using FlashTicket.API.Hubs;
 using FlashTicket.API.Services;
 using Scalar.AspNetCore;
 using Microsoft.OpenApi;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -160,11 +161,21 @@ builder.Services.AddAuthentication(options =>
 // Đăng ký tự động tất cả Validator nằm cùng Assembly với RegisterRequestValidator
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
 
+// Cấu hình ForwardedHeaders để nhận đúng Client IP & Scheme HTTPS khi chạy sau Nginx Reverse Proxy
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var app = builder.Build();
 
 // ==========================================
 // 2. CẤU HÌNH HTTP REQUEST PIPELINE (MIDDLEWARES)
 // ==========================================
+
+app.UseForwardedHeaders();
 
 // BƯỚC 1: Bắt lỗi toàn bộ hệ thống đầu tiên
 app.UseMiddleware<ExceptionHandlingMiddleware>();

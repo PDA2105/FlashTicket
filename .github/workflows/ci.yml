@@ -152,8 +152,10 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Kiểm tra cú pháp docker-compose.yml
-        run: docker compose --env-file .env.example config -q
+      - name: Kiểm tra cú pháp docker-compose.yml & docker-compose.prod.yml
+        run: |
+          docker compose --env-file .env.example config -q
+          docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.prod.yml config -q
 
       - name: Build thử Backend Docker image
         uses: docker/build-push-action@v6

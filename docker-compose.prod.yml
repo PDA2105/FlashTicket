@@ -1,0 +1,35 @@
+services:
+  sqlserver:
+    image: ${MSSQL_IMAGE:-mcr.microsoft.com/mssql/server:2022-latest}
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  backend:
+    ports: !reset []
+    environment:
+      EnableApiDocs: "false"
+
+  frontend:
+    ports: !reset []
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: flashticket-nginx
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - frontend
+    environment:
+      DOMAIN_NAME: "${DOMAIN_NAME}"
+      NGINX_ENVSUBST_FILTER: "DOMAIN_NAME"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    networks:
+      - flashticket-network
