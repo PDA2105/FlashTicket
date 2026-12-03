@@ -105,9 +105,10 @@ public class ReportService : IReportService
         EventTicketOperationsFilterRequest filter,
         CancellationToken cancellationToken = default)
     {
-        // 1. Tìm thông tin sự kiện
+        // 1. Tìm thông tin sự kiện (Read-only với AsNoTracking)
         var ev = await _unitOfWork.Events.GetQueryable()
             .Include(e => e.Tickets)
+            .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == eventId, cancellationToken);
 
         if (ev == null)
@@ -119,9 +120,12 @@ public class ReportService : IReportService
         var ticketTypes = ev.Tickets.Select(t => t.TicketType).Distinct().ToList();
         var totalCapacity = ev.Tickets.Sum(t => t.TotalQuantity);
 
-        // 2. Lấy tất cả TicketItems của sự kiện này (kèm Ticket, User, Order)
+        // 2. Lấy các TicketItems thuộc đơn hàng đang có hiệu lực (Paid hoặc đang giữ chỗ Pending),
+        // loại bỏ đơn đã Hủy (Cancelled) hoặc Hết hạn giữ chỗ (Expired) vì tồn kho đã hoàn trả.
         var allTicketItems = await _unitOfWork.TicketItems.GetQueryable()
-            .Where(ti => eventTicketIds.Contains(ti.TicketId))
+            .Where(ti => eventTicketIds.Contains(ti.TicketId) &&
+                         ti.Order != null &&
+                         (ti.Order.Status == OrderStatus.Paid || ti.Order.Status == OrderStatus.Pending))
             .Include(ti => ti.Ticket)
             .Include(ti => ti.User)
             .Include(ti => ti.Order)
@@ -141,7 +145,8 @@ public class ReportService : IReportService
 
         // 4. Tính toán Metrics tổng quan
         int totalSold = allTicketItems.Count(ti => ti.Order != null && ti.Order.Status == OrderStatus.Paid);
-        int totalCheckedIn = allTicketItems.Count(ti => ti.IsUsed);
+        int totalPending = allTicketItems.Count(ti => ti.Order != null && ti.Order.Status == OrderStatus.Pending);
+        int totalCheckedIn = allTicketItems.Count(ti => ti.Order != null && ti.Order.Status == OrderStatus.Paid && ti.IsUsed);
         double checkInRate = totalSold > 0 ? Math.Round((double)totalCheckedIn / totalSold * 100, 1) : 0;
         int totalResaleListed = allResaleListings.Count;
         int totalResaleSold = allResaleListings.Count(rl => rl.Status == ResaleListingStatus.Sold);
@@ -226,17 +231,28 @@ public class ReportService : IReportService
         {
             switch (filter.Status.ToLower())
             {
+                case "pending":
+                    filteredQuery = filteredQuery.Where(ti => ti.Order != null && ti.Order.Status == OrderStatus.Pending);
+                    break;
                 case "valid":
-                    filteredQuery = filteredQuery.Where(ti => !ti.IsUsed && !ti.IsListedForResale);
+                    filteredQuery = filteredQuery.Where(ti =>
+                        ti.Order != null &&
+                        ti.Order.Status == OrderStatus.Paid &&
+                        !ti.IsUsed &&
+                        !ti.IsListedForResale);
                     break;
                 case "used":
-                    filteredQuery = filteredQuery.Where(ti => ti.IsUsed);
+                    filteredQuery = filteredQuery.Where(ti => ti.Order != null && ti.Order.Status == OrderStatus.Paid && ti.IsUsed);
                     break;
                 case "resale_available":
-                    filteredQuery = filteredQuery.Where(ti => ti.IsListedForResale);
+                    filteredQuery = filteredQuery.Where(ti => ti.Order != null && ti.Order.Status == OrderStatus.Paid && ti.IsListedForResale);
                     break;
                 case "resale_sold":
-                    filteredQuery = filteredQuery.Where(ti => activeResaleMap.TryGetValue(ti.Id, out var rl) && rl.Status == ResaleListingStatus.Sold);
+                    filteredQuery = filteredQuery.Where(ti =>
+                        ti.Order != null &&
+                        ti.Order.Status == OrderStatus.Paid &&
+                        activeResaleMap.TryGetValue(ti.Id, out var rl) &&
+                        rl.Status == ResaleListingStatus.Sold);
                     break;
             }
         }
@@ -245,7 +261,7 @@ public class ReportService : IReportService
         {
             var search = filter.SearchTerm.Trim().ToLower();
             filteredQuery = filteredQuery.Where(ti =>
-                (ti.QrCodeToken != null && ti.QrCodeToken.ToLower().Contains(search)) ||
+                (ti.Order != null && ti.Order.Status == OrderStatus.Paid && ti.QrCodeToken != null && ti.QrCodeToken.ToLower().Contains(search)) ||
                 (ti.User != null && ti.User.Name != null && ti.User.Name.ToLower().Contains(search)) ||
                 (ti.User != null && ti.User.Email != null && ti.User.Email.ToLower().Contains(search)) ||
                 (ti.Ticket != null && ti.Ticket.TicketType.ToLower().Contains(search)));
@@ -262,15 +278,19 @@ public class ReportService : IReportService
             .Select(ti =>
             {
                 activeResaleMap.TryGetValue(ti.Id, out var resale);
+                var orderStatus = ti.Order?.Status ?? OrderStatus.Pending;
+                var isPaid = orderStatus == OrderStatus.Paid;
+
                 return new EventTicketItemOperationDto
                 {
                     Id = ti.Id,
                     OrderId = ti.OrderId,
+                    OrderStatus = orderStatus,
                     TicketTypeName = ti.Ticket?.TicketType ?? "Vé",
                     OriginalPrice = ti.Ticket?.Price ?? 0,
                     OwnerName = ti.User?.Name ?? "Khách hàng",
                     OwnerEmail = ti.User?.Email ?? "",
-                    QrCodeToken = ti.QrCodeToken,
+                    QrCodeToken = isPaid ? ti.QrCodeToken : string.Empty,
                     IsUsed = ti.IsUsed,
                     UsedAt = ti.UsedAt,
                     IsListedForResale = ti.IsListedForResale,
@@ -293,6 +313,7 @@ public class ReportService : IReportService
             EndTime = ev.EndTime,
             TotalCapacity = totalCapacity,
             TotalSold = totalSold,
+            TotalPending = totalPending,
             TotalCheckedIn = totalCheckedIn,
             CheckInRate = checkInRate,
             TotalResaleListed = totalResaleListed,

@@ -125,7 +125,15 @@ export const AdminEventTicketsPage: React.FC = () => {
   }, [eventId, fromDateParam, toDateParam, ticketTypeFilter, statusFilter, searchTerm, pageIndex, pageSize]);
 
   useEffect(() => {
-    fetchOperationsReport();
+    let cancelled = false;
+    void Promise.resolve().then(async () => {
+      if (!cancelled) {
+        await fetchOperationsReport();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchOperationsReport]);
 
   const handleCopyToken = (token: string) => {
@@ -269,11 +277,23 @@ export const AdminEventTicketsPage: React.FC = () => {
                 công suất sự kiện
               </p>
             </div>
-            <div className="pt-2 border-t border-[#F4F4F5] flex items-center justify-between text-xs">
-              <span className="text-[#71717A]">Doanh thu bán gốc:</span>
-              <strong className="font-extrabold text-[#000000]">
-                {formatCurrency(reportData.totalOriginalRevenue)}
-              </strong>
+            <div className="pt-2 border-t border-[#F4F4F5] space-y-1 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[#71717A]">Doanh thu bán gốc:</span>
+                <strong className="font-extrabold text-[#000000]">
+                  {formatCurrency(reportData.totalOriginalRevenue)}
+                </strong>
+              </div>
+              {reportData.totalPending > 0 && (
+                <div className="flex items-center justify-between text-[#D97706]">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> Đang giữ chỗ chờ thanh toán:
+                  </span>
+                  <strong className="font-bold">
+                    {reportData.totalPending.toLocaleString('vi-VN')} vé
+                  </strong>
+                </div>
+              )}
             </div>
           </div>
 
@@ -544,7 +564,8 @@ export const AdminEventTicketsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'all', label: 'Tất cả vé' },
-              { id: 'valid', label: 'Chưa check-in' },
+              { id: 'pending', label: 'Giữ chỗ chờ thanh toán' },
+              { id: 'valid', label: 'Hợp lệ (Chưa check-in)' },
               { id: 'used', label: 'Đã Check-in / Đổi vé' },
               { id: 'resale_available', label: 'Đang rao bán Resale' },
               { id: 'resale_sold', label: 'Resale đã sang tên' },
@@ -610,21 +631,27 @@ export const AdminEventTicketsPage: React.FC = () => {
                   <tr key={ticket.id} className="hover:bg-[#F9FAFB] transition-colors">
                     {/* QR Code Token */}
                     <td className="py-3 px-4 font-mono font-bold text-[#18181B]">
-                      <div className="flex items-center gap-1.5">
-                        <span>#{ticket.qrCodeToken.slice(0, 8)}...</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyToken(ticket.qrCodeToken)}
-                          className="p-1 hover:text-[#000000] rounded hover:bg-[#E4E4E7] transition-colors cursor-pointer text-[#71717A]"
-                          title="Sao chép Token vé"
-                        >
-                          {copiedToken === ticket.qrCodeToken ? (
-                            <Check className="w-3 h-3 text-[#2DC275]" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                      </div>
+                      {ticket.orderStatus === 'Pending' || !ticket.qrCodeToken ? (
+                        <span className="font-sans text-[11px] font-semibold text-[#D97706] italic">
+                          Chưa cấp (Chờ thanh toán)
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span>#{ticket.qrCodeToken.slice(0, 8)}...</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyToken(ticket.qrCodeToken)}
+                            className="p-1 hover:text-[#000000] rounded hover:bg-[#E4E4E7] transition-colors cursor-pointer text-[#71717A]"
+                            title="Sao chép Token vé"
+                          >
+                            {copiedToken === ticket.qrCodeToken ? (
+                              <Check className="w-3 h-3 text-[#2DC275]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </td>
 
                     {/* Ticket Type */}
@@ -644,7 +671,11 @@ export const AdminEventTicketsPage: React.FC = () => {
 
                     {/* Status Badge */}
                     <td className="py-3 px-4">
-                      {ticket.isUsed ? (
+                      {ticket.orderStatus === 'Pending' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]">
+                          <Clock className="w-3 h-3" /> Giữ chỗ chờ thanh toán
+                        </span>
+                      ) : ticket.isUsed ? (
                         <div className="space-y-0.5">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]">
                             <CheckCircle2 className="w-3 h-3" /> Đã Check-in / Đổi vé

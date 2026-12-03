@@ -11,6 +11,7 @@ export interface DailyEventTicketStat {
 export interface EventTicketItemOperation {
   id: string;
   orderId: string;
+  orderStatus: 'Pending' | 'Paid' | 'Cancelled' | 'Expired';
   ticketTypeName: string;
   originalPrice: number;
   ownerName: string;
@@ -43,6 +44,7 @@ export interface EventTicketOperationsResponse {
   endTime?: string;
   totalCapacity: number;
   totalSold: number;
+  totalPending: number;
   totalCheckedIn: number;
   checkInRate: number;
   totalResaleListed: number;
@@ -58,7 +60,7 @@ export interface EventTicketOperationsFilterRequest {
   fromDate?: string;
   toDate?: string;
   ticketTypeName?: string;
-  status?: string; // "all", "valid", "used", "resale_available", "resale_sold"
+  status?: string; // "all", "pending", "valid", "used", "resale_available", "resale_sold"
   searchTerm?: string;
   pageIndex?: number;
   pageSize?: number;

@@ -3,63 +3,65 @@ using System.Collections.Generic;
 
 namespace FlashTicket.Application.DTOs.Reports;
 
-public class DailyEventTicketStatDto
+public record DailyEventTicketStatDto
 {
-    public string Date { get; set; } = string.Empty; // "yyyy-MM-dd"
-    public int PurchasedCount { get; set; }
-    public decimal PurchasedAmount { get; set; }
-    public int CheckedInCount { get; set; }
-    public int ResaleListedCount { get; set; }
-    public int ResaleSoldCount { get; set; }
-    public decimal ResaleSoldAmount { get; set; }
+    public string Date { get; init; } = string.Empty; // "yyyy-MM-dd"
+    public int PurchasedCount { get; init; }
+    public decimal PurchasedAmount { get; init; }
+    public int CheckedInCount { get; init; }
+    public int ResaleListedCount { get; init; }
+    public int ResaleSoldCount { get; init; }
+    public decimal ResaleSoldAmount { get; init; }
 }
 
-public class EventTicketItemOperationDto
+public record EventTicketItemOperationDto
 {
-    public Guid Id { get; set; }
-    public Guid OrderId { get; set; }
-    public string TicketTypeName { get; set; } = string.Empty;
-    public decimal OriginalPrice { get; set; }
-    public string OwnerName { get; set; } = string.Empty;
-    public string OwnerEmail { get; set; } = string.Empty;
-    public string QrCodeToken { get; set; } = string.Empty;
-    public bool IsUsed { get; set; }
-    public DateTime? UsedAt { get; set; }
-    public bool IsListedForResale { get; set; }
-    public string? ResaleStatus { get; set; } // "Available", "Sold", "Cancelled", null
-    public decimal? ResalePrice { get; set; }
-    public int TransferCount { get; set; }
-    public DateTime CreatedAt { get; set; }
+    public Guid Id { get; init; }
+    public Guid OrderId { get; init; }
+    public string OrderStatus { get; init; } = string.Empty; // "Pending", "Paid"
+    public string TicketTypeName { get; init; } = string.Empty;
+    public decimal OriginalPrice { get; init; }
+    public string OwnerName { get; init; } = string.Empty;
+    public string OwnerEmail { get; init; } = string.Empty;
+    public string QrCodeToken { get; init; } = string.Empty;
+    public bool IsUsed { get; init; }
+    public DateTime? UsedAt { get; init; }
+    public bool IsListedForResale { get; init; }
+    public string? ResaleStatus { get; init; } // "Available", "Sold", "Cancelled", null
+    public decimal? ResalePrice { get; init; }
+    public int TransferCount { get; init; }
+    public DateTime CreatedAt { get; init; }
 }
 
-public class EventTicketOperationsResponse
+public record EventTicketOperationsResponse
 {
-    public Guid EventId { get; set; }
-    public string EventTitle { get; set; } = string.Empty;
-    public string Location { get; set; } = string.Empty;
-    public DateTime StartTime { get; set; }
-    public DateTime? EndTime { get; set; }
-    public int TotalCapacity { get; set; }
-    public int TotalSold { get; set; }
-    public int TotalCheckedIn { get; set; }
-    public double CheckInRate { get; set; } // % check-in / sold
-    public int TotalResaleListed { get; set; }
-    public int TotalResaleSold { get; set; }
-    public decimal TotalOriginalRevenue { get; set; }
-    public decimal TotalResaleVolume { get; set; }
-    public List<string> TicketTypes { get; set; } = new();
-    public List<DailyEventTicketStatDto> DailyStats { get; set; } = new();
-    public PagedResult<EventTicketItemOperationDto> Tickets { get; set; } = new();
+    public Guid EventId { get; init; }
+    public string EventTitle { get; init; } = string.Empty;
+    public string Location { get; init; } = string.Empty;
+    public DateTime StartTime { get; init; }
+    public DateTime? EndTime { get; init; }
+    public int TotalCapacity { get; init; }
+    public int TotalSold { get; init; }
+    public int TotalPending { get; init; }
+    public int TotalCheckedIn { get; init; }
+    public double CheckInRate { get; init; } // % check-in / sold
+    public int TotalResaleListed { get; init; }
+    public int TotalResaleSold { get; init; }
+    public decimal TotalOriginalRevenue { get; init; }
+    public decimal TotalResaleVolume { get; init; }
+    public List<string> TicketTypes { get; init; } = new();
+    public List<DailyEventTicketStatDto> DailyStats { get; init; } = new();
+    public PagedResult<EventTicketItemOperationDto> Tickets { get; init; } = new();
 }
 
-public class EventTicketOperationsFilterRequest
+public record EventTicketOperationsFilterRequest
 {
-    public DateTime? FromDate { get; set; }
-    public DateTime? ToDate { get; set; }
-    public string? TicketTypeName { get; set; }
-    public string? Status { get; set; } // "all", "valid", "used", "resale_available", "resale_sold"
-    public string? SearchTerm { get; set; }
-    public int PageIndex { get; set; } = 1;
-    public int PageSize { get; set; } = 20;
+    public DateTime? FromDate { get; init; }
+    public DateTime? ToDate { get; init; }
+    public string? TicketTypeName { get; init; }
+    public string? Status { get; init; } // "all", "pending", "valid", "used", "resale_available", "resale_sold"
+    public string? SearchTerm { get; init; }
+    public int PageIndex { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
 }
 

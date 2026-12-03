@@ -95,7 +95,8 @@ const buildTicketsAoa = (
     ['Địa Điểm:', reportData.location || ''],
     ['Thời Gian:', formatEventDate(reportData.startTime)],
     ['Tổng Số Vé Phát Hành:', reportData.totalCapacity],
-    ['Tổng Số Vé Đã Bán:', reportData.totalSold],
+    ['Tổng Số Vé Đã Bán (Đã thanh toán):', reportData.totalSold],
+    ['Số Vé Đang Giữ Chỗ Chờ Thanh Toán:', reportData.totalPending || 0],
     ['Số Vé Đã Check-in:', `${reportData.totalCheckedIn} (${reportData.checkInRate}%)`],
     ['Ngày Xuất Báo Cáo:', formatDateTime(new Date())],
     [],
@@ -108,7 +109,7 @@ const buildTicketsAoa = (
       'Họ Tên Khách Hàng',
       'Email Khách Hàng',
       'Mã Token Check-in',
-      'Trạng Thái Check-in',
+      'Trạng Thái Vé / Check-in',
       'Thời Gian Check-in',
       'Trạng Thái Bán Lại (Resale)',
       'Số Lần Chuyển Nhượng',
@@ -117,12 +118,21 @@ const buildTicketsAoa = (
   ];
 
   ticketsList.forEach((t, idx) => {
+    const isPending = t.orderStatus === 'Pending';
     let resaleStatusText = 'Bình thường';
-    if (t.isListedForResale) {
+    if (isPending) {
+      resaleStatusText = '--';
+    } else if (t.isListedForResale) {
       resaleStatusText = 'Đang đăng bán lại';
     } else if (t.resaleStatus === 'Sold') {
       resaleStatusText = 'Đã bán lại cho người khác';
     }
+
+    const checkInStatusText = isPending
+      ? 'Giữ chỗ chờ thanh toán'
+      : t.isUsed
+        ? 'Đã Check-in'
+        : 'Hợp lệ (Chưa Check-in)';
 
     aoa.push([
       idx + 1,
@@ -132,8 +142,8 @@ const buildTicketsAoa = (
       t.originalPrice,
       t.ownerName,
       t.ownerEmail,
-      t.qrCodeToken,
-      t.isUsed ? 'Đã Check-in' : 'Chưa Check-in',
+      isPending || !t.qrCodeToken ? 'Chưa cấp (Chờ thanh toán)' : t.qrCodeToken,
+      checkInStatusText,
       t.usedAt ? formatDateTime(t.usedAt) : '--',
       resaleStatusText,
       t.transferCount,
