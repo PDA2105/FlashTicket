@@ -1,0 +1,155 @@
+name: CD
+
+# Tự động triển khai lên AWS EC2 mỗi khi workflow CI trên nhánh `main` hoàn tất thành công (qua cổng `ci-gate`),
+# hoặc khi quản trị viên chủ động bấm "Run workflow" thủ công.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Xếp hàng tuần tự các lượt deploy Production: tuyệt đối KHÔNG hủy ngang giữa chừng khi đang cập nhật container trên EC2.
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy-ec2
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Kiểm tra biến môi trường GitHub Secrets
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
+          SSH_KEY: ${{ secrets.FLASHTICKET || secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ]; then
+            echo "::error::Thiếu GitHub Secret 'IP' (hoặc 'EC2_HOST') chứa địa chỉ IP tĩnh của EC2."
+            exit 1
+          fi
+          if [ -z "$SSH_KEY" ]; then
+            echo "::error::Thiếu GitHub Secret 'FLASHTICKET' (hoặc 'EC2_SSH_KEY') chứa SSH Private Key."
+            exit 1
+          fi
+
+      - name: Khởi tạo phiên kết nối OpenSSH an toàn
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
+          EC2_PORT: ${{ secrets.EC2_PORT || '22' }}
+          SSH_KEY: ${{ secrets.FLASHTICKET || secrets.EC2_SSH_KEY }}
+        run: |
+          HOST=$(printf '%s' "$EC2_HOST" | tr -d ' \t\r\n')
+          PORT=$(printf '%s' "$EC2_PORT" | tr -d ' \t\r\n')
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Triển khai bản cập nhật lên AWS EC2 (/opt/flashticket)
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
+          EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+          EC2_PORT: ${{ secrets.EC2_PORT || '22' }}
+        run: |
+          HOST=$(printf '%s' "$EC2_HOST" | tr -d ' \t\r\n')
+          USER_NAME=$(printf '%s' "$EC2_USER" | tr -d ' \t\r\n')
+          PORT=$(printf '%s' "$EC2_PORT" | tr -d ' \t\r\n')
+          ssh -i ~/.ssh/deploy_key \
+              -p "$PORT" \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=15 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=6 \
+              "${USER_NAME}@${HOST}" 'bash -s' <<'EOF'
+          set -euo pipefail
+
+          sudo -n chown -R "$(id -un):$(id -gn)" /opt/flashticket || true
+          cd /opt/flashticket
+          chmod 600 .env || true
+          git config --global --add safe.directory /opt/flashticket || true
+
+          echo "==> [1/5] Đồng bộ mã nguồn mới nhất từ nhánh main..."
+          BEFORE_SHA=$(git rev-parse HEAD)
+          git fetch origin main
+          git checkout main
+          git reset --hard origin/main
+          AFTER_SHA=$(git rev-parse HEAD)
+          echo "Commit trước: ${BEFORE_SHA}"
+          echo "Commit mới:   ${AFTER_SHA}"
+
+          COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+          DOMAIN=$(grep -E '^DOMAIN_NAME=' .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)
+          DOMAIN=${DOMAIN:-flashticket.online}
+
+          BUILD_BACKEND=false
+          BUILD_FRONTEND=false
+
+          if [ "$BEFORE_SHA" = "$AFTER_SHA" ]; then
+            BUILD_BACKEND=true
+            BUILD_FRONTEND=true
+          else
+            CHANGED_FILES=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA")
+            echo "Danh sách file thay đổi:"
+            echo "$CHANGED_FILES"
+            if echo "$CHANGED_FILES" | grep -Eq '^(backend/|docker-compose|\.env\.example)'; then
+              BUILD_BACKEND=true
+            fi
+            if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|docker-compose|\.env\.example)'; then
+              BUILD_FRONTEND=true
+            fi
+          fi
+
+          echo "==> [2/5] Build Docker images tuần tự (tối ưu RAM cho EC2 t3.small)..."
+          if [ "$BUILD_BACKEND" = "true" ]; then
+            echo "-> Đang build flashticket-backend..."
+            $COMPOSE_CMD build backend
+          else
+            echo "-> Backend không thay đổi, bỏ qua bước build."
+          fi
+
+          if [ "$BUILD_FRONTEND" = "true" ]; then
+            echo "-> Đang build flashticket-frontend..."
+            $COMPOSE_CMD build frontend
+          else
+            echo "-> Frontend không thay đổi, bỏ qua bước build."
+          fi
+
+          echo "==> [3/5] Cập nhật containers & nạp lại cấu hình Nginx zero-downtime..."
+          $COMPOSE_CMD up -d --remove-orphans
+          docker exec flashticket-nginx sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t && nginx -s reload'
+
+          echo "==> [4/5] Kiểm tra sức khỏe (Healthcheck) HTTPS Frontend + Backend API..."
+          for i in $(seq 1 15); do
+            if curl -fsS -k --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/" >/dev/null \
+               && curl -fsS -k --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/api/events?pageSize=1" >/dev/null; then
+              echo "Healthcheck HTTPS (Frontend + Backend API) THÀNH CÔNG ở lần thử #${i}!"
+              break
+            fi
+            if [ "$i" -eq 15 ]; then
+              echo "LỖI: Healthcheck thất bại sau 30 giây!"
+              $COMPOSE_CMD ps
+              $COMPOSE_CMD logs --tail=50 backend nginx
+              exit 1
+            fi
+            sleep 2
+          done
+
+          $COMPOSE_CMD ps
+
+          echo "==> [5/5] Dọn dẹp Docker dangling images giải phóng dung lượng ổ cứng..."
+          docker image prune -f
+          df -h /
+          EOF
+
+      - name: Xóa khóa SSH tạm khỏi máy runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts

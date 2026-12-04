@@ -39,6 +39,8 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'docker-compose*.yml'
               - '.env.example'
+            deploy:
+              - 'deploy/**'
             backend:
               - 'backend/**'
             frontend:
@@ -59,10 +61,18 @@ jobs:
               echo false
             fi
           }
+          BACKEND=$(flag backend)
+          FRONTEND=$(flag frontend)
+          DEPLOY=$(flag deploy)
+          if [ "$BACKEND" = "true" ] || [ "$FRONTEND" = "true" ] || [ "$DEPLOY" = "true" ]; then
+            DOCKER=true
+          else
+            DOCKER=false
+          fi
           {
-            echo "backend=$(flag backend)"
-            echo "frontend=$(flag frontend)"
-            echo "docker=$(flag backend || flag frontend || echo false)"
+            echo "backend=$BACKEND"
+            echo "frontend=$FRONTEND"
+            echo "docker=$DOCKER"
           } | tee -a "$GITHUB_OUTPUT"
 
   # ---------------------------------------------------------------------------
@@ -156,6 +166,23 @@ jobs:
         run: |
           docker compose --env-file .env.example config -q
           docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.prod.yml config -q
+
+      - name: Kiểm tra cú pháp Nginx Reverse Proxy (default.conf.template)
+        run: |
+          mkdir -p /tmp/letsencrypt/live/flashticket.online
+          openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+            -keyout /tmp/letsencrypt/live/flashticket.online/privkey.pem \
+            -out /tmp/letsencrypt/live/flashticket.online/fullchain.pem \
+            -subj "/CN=flashticket.online" 2>/dev/null
+          docker run --rm \
+            -e DOMAIN_NAME=flashticket.online \
+            -e NGINX_ENVSUBST_FILTER=DOMAIN_NAME \
+            --add-host backend:127.0.0.1 \
+            --add-host frontend:127.0.0.1 \
+            -v "$PWD/deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro" \
+            -v "/tmp/letsencrypt:/etc/letsencrypt:ro" \
+            nginx:1.27-alpine \
+            sh -c "/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t"
 
       - name: Build thử Backend Docker image
         uses: docker/build-push-action@v6
