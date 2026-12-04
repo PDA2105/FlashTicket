@@ -179,7 +179,7 @@ jobs:
             -e NGINX_ENVSUBST_FILTER=DOMAIN_NAME \
             --add-host backend:127.0.0.1 \
             --add-host frontend:127.0.0.1 \
-            -v "$PWD/deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro" \
+            -v "$PWD/deploy/nginx:/etc/nginx/templates:ro" \
             -v "/tmp/letsencrypt:/etc/letsencrypt:ro" \
             nginx:1.27-alpine \
             sh -c "/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t"

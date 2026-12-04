@@ -100,10 +100,10 @@ jobs:
             CHANGED_FILES=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA")
             echo "Danh sách file thay đổi:"
             echo "$CHANGED_FILES"
-            if echo "$CHANGED_FILES" | grep -Eq '^(backend/|docker-compose|\.env\.example)'; then
+            if echo "$CHANGED_FILES" | grep -Eq '^(backend/|docker-compose\.yml$)'; then
               BUILD_BACKEND=true
             fi
-            if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|docker-compose|\.env\.example)'; then
+            if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|docker-compose\.yml$|\.env\.example$)'; then
               BUILD_FRONTEND=true
             fi
           fi
