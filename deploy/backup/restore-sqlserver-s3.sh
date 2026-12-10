@@ -54,20 +54,20 @@ docker exec "$SQL_CONTAINER" mkdir -p /var/opt/mssql/backup
 docker cp "$HOST_BAK_PATH" "${SQL_CONTAINER}:${CONTAINER_BAK_PATH}"
 
 echo "==> [3/3] Thực thi RESTORE DATABASE '${DB_NAME}'..."
-docker exec -e SQLCMDPASSWORD="$DB_PASSWORD" "$SQL_CONTAINER" bash -c '
+SQL_RESTORE_QUERY="IF DB_ID(N'${DB_NAME}') IS NOT NULL ALTER DATABASE [${DB_NAME}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE [${DB_NAME}] FROM DISK = N'${CONTAINER_BAK_PATH}' WITH REPLACE, CHECKSUM, STATS = 25; ALTER DATABASE [${DB_NAME}] SET MULTI_USER;"
+
+docker exec \
+  -e SQLCMDPASSWORD="$DB_PASSWORD" \
+  -e SQL_RESTORE_QUERY="$SQL_RESTORE_QUERY" \
+  "$SQL_CONTAINER" bash -c '
   set -euo pipefail
   if [ -x /opt/mssql-tools18/bin/sqlcmd ]; then
-    SQLCMD="/opt/mssql-tools18/bin/sqlcmd -C"
+    SQLCMD=("/opt/mssql-tools18/bin/sqlcmd" "-C")
   else
-    SQLCMD="/opt/mssql-tools/bin/sqlcmd"
+    SQLCMD=("/opt/mssql-tools/bin/sqlcmd")
   fi
 
-  $SQLCMD -S localhost -U sa -b -Q "
-    IF DB_ID(N'\'''"$DB_NAME"'\'') IS NOT NULL
-      ALTER DATABASE ['"$DB_NAME"'] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-    RESTORE DATABASE ['"$DB_NAME"'] FROM DISK = N'\'''"$CONTAINER_BAK_PATH"'\'' WITH REPLACE, CHECKSUM, STATS = 25;
-    ALTER DATABASE ['"$DB_NAME"'] SET MULTI_USER;
-  "
+  "${SQLCMD[@]}" -S localhost -U sa -b -Q "$SQL_RESTORE_QUERY"
 '
 
 echo "[SUCCESS] Khôi phục cơ sở dữ liệu '${DB_NAME}' thành công từ ${S3_SOURCE_URI}!"

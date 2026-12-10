@@ -63,26 +63,26 @@ echo "[$(date -u -Iseconds)] ==> [1/4] Chuẩn bị thư mục tạm trong conta
 docker exec "$SQL_CONTAINER" mkdir -p "$CONTAINER_BACKUP_DIR"
 
 echo "[$(date -u -Iseconds)] ==> [2/4] Xuất FULL BACKUP + RESTORE VERIFYONLY cho DB '${DB_NAME}'..."
-docker exec -e SQLCMDPASSWORD="$DB_PASSWORD" "$SQL_CONTAINER" bash -c '
+SQL_BACKUP_QUERY="BACKUP DATABASE [${DB_NAME}] TO DISK = N'${CONTAINER_BAK_PATH}' WITH NOFORMAT, INIT, NAME = N'${BASE_NAME}', SKIP, NOREWIND, NOUNLOAD, CHECKSUM, STATS = 25;"
+SQL_VERIFY_QUERY="RESTORE VERIFYONLY FROM DISK = N'${CONTAINER_BAK_PATH}' WITH CHECKSUM;"
+
+docker exec \
+  -e SQLCMDPASSWORD="$DB_PASSWORD" \
+  -e SQL_BACKUP_QUERY="$SQL_BACKUP_QUERY" \
+  -e SQL_VERIFY_QUERY="$SQL_VERIFY_QUERY" \
+  "$SQL_CONTAINER" bash -c '
   set -euo pipefail
   if [ -x /opt/mssql-tools18/bin/sqlcmd ]; then
-    SQLCMD="/opt/mssql-tools18/bin/sqlcmd -C"
+    SQLCMD=("/opt/mssql-tools18/bin/sqlcmd" "-C")
   elif [ -x /opt/mssql-tools/bin/sqlcmd ]; then
-    SQLCMD="/opt/mssql-tools/bin/sqlcmd"
+    SQLCMD=("/opt/mssql-tools/bin/sqlcmd")
   else
     echo "Không tìm thấy công cụ sqlcmd trong container." >&2
     exit 1
   fi
 
-  $SQLCMD -S localhost -U sa -b -Q "
-    BACKUP DATABASE ['"$DB_NAME"']
-    TO DISK = N'\'''"$CONTAINER_BAK_PATH"'\''
-    WITH NOFORMAT, INIT, NAME = N'\'''"$BASE_NAME"'\'', SKIP, NOREWIND, NOUNLOAD, CHECKSUM, STATS = 25;
-  "
-
-  $SQLCMD -S localhost -U sa -b -Q "
-    RESTORE VERIFYONLY FROM DISK = N'\'''"$CONTAINER_BAK_PATH"'\'' WITH CHECKSUM;
-  "
+  "${SQLCMD[@]}" -S localhost -U sa -b -Q "$SQL_BACKUP_QUERY"
+  "${SQLCMD[@]}" -S localhost -U sa -b -Q "$SQL_VERIFY_QUERY"
 '
 
 echo "[$(date -u -Iseconds)] ==> [3/4] Sao chép ra máy chủ và nén chuẩn gzip..."
