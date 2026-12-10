@@ -1,13 +1,13 @@
-using FlashTicket.Application.Security;
-using FlashTicket.Application.DTOs;
-using FlashTicket.Domain.Entities;
-using FlashTicket.Application.Repositories;
-using FlashTicket.Application.Services;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Caching.Memory;
-using FluentValidation;
+using System;
 using System.IdentityModel.Tokens.Jwt;
-using System.Security.Cryptography;
+using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
+using FlashTicket.Application.DTOs;
+using FlashTicket.Application.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 
 namespace FlashTicket.API.Controllers;
 
@@ -15,288 +15,139 @@ namespace FlashTicket.API.Controllers;
 [Route("api/auth")]
 public class AuthController : ControllerBase
 {
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly IPasswordHasher _passwordHasher;
-    private readonly IJwtTokenGenerator _jwtTokenGenerator;
-    private readonly IEmailService _emailService;
-    private readonly IMemoryCache _memoryCache;
-    private readonly IGoogleAuthService _googleAuthService;
-    
-    public AuthController(
-        IUnitOfWork unitOfWork,
-        IPasswordHasher passwordHasher,
-        IJwtTokenGenerator jwtTokenGenerator,
-        IEmailService emailService,
-        IMemoryCache memoryCache,
-        IGoogleAuthService googleAuthService)
-    {
-        _unitOfWork = unitOfWork;
-        _passwordHasher = passwordHasher;
-        _jwtTokenGenerator = jwtTokenGenerator;
-        _emailService = emailService;
-        _memoryCache = memoryCache;
-        _googleAuthService = googleAuthService;
-    }
+    public const string RefreshTokenCookieName = "flashticket_refresh_token";
+    private readonly IAuthService _authService;
 
-    private class OtpCacheEntry
+    public AuthController(IAuthService authService)
     {
-        public string Code { get; set; } = string.Empty;
-        public int Attempts { get; set; } = 0;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        _authService = authService;
     }
 
     [HttpPost("register")]
-    public async Task<IActionResult> Register(
-        [FromBody] RegisterRequest request,
-        [FromServices] IValidator<RegisterRequest> validator,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
     {
-        // 0. Kiểm tra dữ liệu đầu vào (Validation)
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            throw new ValidationException(validationResult.Errors);
-        }
-
-        // 1. Kiểm tra email trùng lặp trong DB
-        var existingUsers = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email, cancellationToken);
-        if (existingUsers.Any())
-        {
-            return BadRequest(new { Message = "Email này đã được đăng ký sử dụng." });
-        }
-
-        // 2. Băm mật khẩu thô gửi từ client
-        var hashedPassword = _passwordHasher.HashPassword(request.Password);
-
-        // 3. Tạo đối tượng User và gán dữ liệu
-        var newUser = new User
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name,
-            Email = request.Email,
-            PasswordHash = hashedPassword,
-            Role = UserRoles.Customer
-        };
-
-        // Lưu vào Database thông qua UnitOfWork
-        await _unitOfWork.Users.AddAsync(newUser, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        // 4. Trả về thông báo thành công
-        return Ok(new { Message = "Đăng ký tài khoản thành công!" });
+        var result = await _authService.RegisterAsync(request, cancellationToken);
+        return Ok(result);
     }
 
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
-        // 1. Tìm tài khoản người dùng theo email trong DB
-        var users = await _unitOfWork.Users.FindAsync(u => u.Email == request.Email, cancellationToken);
-        var user = users.FirstOrDefault();
-
-        // 2. Kiểm tra tài khoản có tồn tại không
-        if (user == null)
-        {
-            return Unauthorized(new { Message = "Email hoặc mật khẩu không chính xác." });
-        }
-
-        // 3. So khớp mật khẩu thô với chuỗi mã hoá (BCrypt) trong DB
-        var isPasswordValid = _passwordHasher.VerifyPassword(request.Password, user.PasswordHash);
-        if (!isPasswordValid)
-        {
-            return Unauthorized(new { Message = "Email hoặc mật khẩu không chính xác." });
-        }
-
-        // 4. Sinh JWT Token thông qua IJwtTokenGenerator
-        var token = _jwtTokenGenerator.GenerateToken(user);
-
-        // 5. Chuẩn hóa dữ liệu trả về theo AuthResponse DTO
-        var response = new AuthResponse(
-            user.Id,
-            user.Name,
-            user.Email,
-            user.Role,
-            token
-        );
-
-        return Ok(response);
+        var session = await _authService.LoginAsync(request, cancellationToken);
+        AppendRefreshTokenCookie(session.RefreshToken, session.RefreshTokenExpiresAtUtc);
+        return Ok(session.Response);
     }
 
     [HttpPost("google-login")]
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request, CancellationToken cancellationToken)
     {
-        // 1. Xác thực chữ ký mật mã, thời hạn và ClientId của Google ID Token qua Google Auth Service
-        var googleUser = await _googleAuthService.ValidateGoogleTokenAsync(request.IdToken, cancellationToken);
-
-        // 2. Tìm hoặc tạo mới tài khoản User tương ứng
-        var normalizedEmail = googleUser.Email.Trim().ToLowerInvariant();
-        var users = await _unitOfWork.Users.FindAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
-        var user = users.FirstOrDefault();
-
-        if (user == null)
-        {
-            // Người dùng lần đầu đăng nhập Google -> Tự động kích hoạt tài khoản Customer
-            user = new User
-            {
-                Id = Guid.NewGuid(),
-                Name = googleUser.Name,
-                Email = normalizedEmail,
-                PasswordHash = _passwordHasher.HashPassword(Guid.NewGuid().ToString("N")), // Mật khẩu ngẫu nhiên an toàn
-                Role = UserRoles.Customer
-            };
-
-            await _unitOfWork.Users.AddAsync(user, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-
-        // 3. Sinh token hệ thống FlashTicket cho người dùng
-        var token = _jwtTokenGenerator.GenerateToken(user);
-
-        var response = new AuthResponse(
-            user.Id,
-            user.Name,
-            user.Email,
-            user.Role,
-            token
-        );
-
-        return Ok(response);
+        var session = await _authService.GoogleLoginAsync(request, cancellationToken);
+        AppendRefreshTokenCookie(session.RefreshToken, session.RefreshTokenExpiresAtUtc);
+        return Ok(session.Response);
     }
 
-    // =========================================================================
-    // HỆ THỐNG QUÊN MẬT KHẨU BẰNG MÃ OTP (GMAIL SMTP + IN-MEMORY CACHE)
-    // =========================================================================
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh(CancellationToken cancellationToken)
+    {
+        Request.Cookies.TryGetValue(RefreshTokenCookieName, out var rawRefreshToken);
 
-    // 1. Gửi mã OTP xác nhận đến hòm thư
+        try
+        {
+            var session = await _authService.RefreshTokenAsync(rawRefreshToken, cancellationToken);
+            AppendRefreshTokenCookie(session.RefreshToken, session.RefreshTokenExpiresAtUtc);
+            return Ok(session.Response);
+        }
+        catch
+        {
+            ClearRefreshTokenCookie();
+            throw;
+        }
+    }
+
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        if (Request.Cookies.TryGetValue(RefreshTokenCookieName, out var rawRefreshToken))
+        {
+            await _authService.RevokeRefreshTokenAsync(rawRefreshToken, cancellationToken);
+        }
+
+        ClearRefreshTokenCookie();
+        return Ok(new MessageResponse("Đăng xuất thành công!"));
+    }
+
+    [Authorize]
+    [HttpPost("revoke-all")]
+    public async Task<IActionResult> RevokeAllSessions(CancellationToken cancellationToken)
+    {
+        var rawUserId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(rawUserId, out var userId))
+        {
+            return Unauthorized(new MessageResponse("Không xác định được danh tính người dùng."));
+        }
+
+        await _authService.RevokeAllUserSessionsAsync(userId, cancellationToken);
+        ClearRefreshTokenCookie();
+        return Ok(new MessageResponse("Đã thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị."));
+    }
+
     [HttpPost("forgot-password/send-otp")]
     public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Email))
-        {
-            return BadRequest(new { Message = "Vui lòng nhập địa chỉ email của bạn." });
-        }
-
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-
-        // Kiểm tra xem tài khoản có tồn tại không
-        var users = await _unitOfWork.Users.FindAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
-        var user = users.FirstOrDefault();
-
-        if (user == null)
-        {
-            return NotFound(new { Message = "Không tìm thấy tài khoản tương ứng với địa chỉ email này." });
-        }
-
-        // Kiểm tra cooldown chống spam gửi lại liên tục (60 giây)
-        var cooldownKey = $"otp_cooldown_{normalizedEmail}";
-        if (_memoryCache.TryGetValue(cooldownKey, out _))
-        {
-            return StatusCode(429, new { Message = "Vui lòng đợi 60 giây trước khi yêu cầu gửi lại mã OTP mới." });
-        }
-
-        // Sinh mã OTP 6 chữ số ngẫu nhiên chuẩn an toàn mật mã học
-        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-
-        // Lưu mã OTP vào bộ nhớ Cache với thời hạn hiệu lực 3 phút
-        var otpCacheKey = $"otp_{normalizedEmail}";
-        _memoryCache.Set(otpCacheKey, new OtpCacheEntry
-        {
-            Code = otpCode,
-            Attempts = 0,
-            CreatedAt = DateTime.UtcNow
-        }, TimeSpan.FromMinutes(3));
-
-        // Thiết lập cooldown 60 giây
-        _memoryCache.Set(cooldownKey, true, TimeSpan.FromSeconds(60));
-
-        // Gửi email chứa mã OTP (thực tế qua Gmail SMTP hoặc log terminal)
-        await _emailService.SendOtpEmailAsync(user.Email, user.Name, otpCode, cancellationToken);
-
-        return Ok(new { Message = "Mã xác thực OTP đã được gửi đến email của bạn. Vui lòng kiểm tra hộp thư đến (hoặc hòm thư rác/spam)." });
+        var result = await _authService.SendOtpAsync(request, cancellationToken);
+        return Ok(result);
     }
 
-    // 2. Xác thực mã OTP người dùng nhập
     [HttpPost("forgot-password/verify-otp")]
-    public IActionResult VerifyOtp([FromBody] VerifyOtpRequest request)
+    public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Otp))
-        {
-            return BadRequest(new { Message = "Email và mã OTP không được để trống." });
-        }
-
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-        var otpCacheKey = $"otp_{normalizedEmail}";
-
-        if (!_memoryCache.TryGetValue(otpCacheKey, out OtpCacheEntry? cacheEntry) || cacheEntry == null)
-        {
-            return BadRequest(new { Message = "Mã OTP đã hết hiệu lực hoặc không tồn tại. Vui lòng yêu cầu gửi lại mã mới." });
-        }
-
-        if (cacheEntry.Attempts >= 3)
-        {
-            _memoryCache.Remove(otpCacheKey);
-            return BadRequest(new { Message = "Bạn đã nhập sai mã OTP quá 3 lần. Mã đã bị hủy để đảm bảo an toàn. Vui lòng gửi lại mã mới." });
-        }
-
-        if (cacheEntry.Code != request.Otp.Trim())
-        {
-            cacheEntry.Attempts++;
-            var remaining = 3 - cacheEntry.Attempts;
-            return BadRequest(new { Message = $"Mã xác nhận OTP không chính xác. Bạn còn {remaining} lần thử lại." });
-        }
-
-        // Mã OTP hợp lệ -> Xoá OTP khỏi cache và sinh ResetToken có thời hạn 10 phút
-        _memoryCache.Remove(otpCacheKey);
-        var resetToken = Guid.NewGuid().ToString("N");
-        var resetTokenKey = $"reset_token_{normalizedEmail}";
-        _memoryCache.Set(resetTokenKey, resetToken, TimeSpan.FromMinutes(10));
-
-        return Ok(new VerifyOtpResponse(resetToken, "Xác thực mã OTP thành công! Vui lòng thiết lập mật khẩu mới."));
+        var result = await _authService.VerifyOtpAsync(request, cancellationToken);
+        return Ok(result);
     }
 
-    // 3. Đặt lại mật khẩu mới với ResetToken đã cấp
     [HttpPost("forgot-password/reset-password")]
     public async Task<IActionResult> ResetPasswordWithToken(
         [FromBody] ResetPasswordWithTokenRequest request,
-        [FromServices] IValidator<ResetPasswordWithTokenRequest> validator,
         CancellationToken cancellationToken)
     {
-        var validationResult = await validator.ValidateAsync(request, cancellationToken);
-        if (!validationResult.IsValid)
-        {
-            throw new ValidationException(validationResult.Errors);
-        }
-
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
-        var resetTokenKey = $"reset_token_{normalizedEmail}";
-
-        if (!_memoryCache.TryGetValue(resetTokenKey, out string? cachedToken) || cachedToken != request.ResetToken)
-        {
-            return BadRequest(new { Message = "Phiên đổi mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng thực hiện lại từ đầu." });
-        }
-
-        var users = await _unitOfWork.Users.FindAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
-        var user = users.FirstOrDefault();
-
-        if (user == null)
-        {
-            return NotFound(new { Message = "Không tìm thấy thông tin tài khoản." });
-        }
-
-        // Băm mật khẩu mới và cập nhật vào Database
-        user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
-        _unitOfWork.Users.Update(user);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        // Huỷ ResetToken để chống tái sử dụng
-        _memoryCache.Remove(resetTokenKey);
-
-        return Ok(new { Message = "Mật khẩu đã được đặt lại thành công! Bạn có thể sử dụng mật khẩu mới để đăng nhập." });
+        var result = await _authService.ResetPasswordWithTokenAsync(request, cancellationToken);
+        ClearRefreshTokenCookie();
+        return Ok(result);
     }
 
-    // Tương thích ngược: API cũ
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
     {
-        return await SendOtp(new SendOtpRequest(request.Email), cancellationToken);
+        var result = await _authService.SendOtpAsync(new SendOtpRequest(request.Email), cancellationToken);
+        return Ok(result);
+    }
+
+    private void AppendRefreshTokenCookie(string refreshToken, DateTime expiresAtUtc)
+    {
+        Response.Cookies.Append(RefreshTokenCookieName, refreshToken, BuildCookieOptions(expiresAtUtc));
+    }
+
+    private void ClearRefreshTokenCookie()
+    {
+        Response.Cookies.Delete(RefreshTokenCookieName, BuildCookieOptions(DateTime.UtcNow.AddDays(-1)));
+    }
+
+    private CookieOptions BuildCookieOptions(DateTime expiresAtUtc)
+    {
+        var host = Request.Host.Host;
+        var isLocalPlainHttp = !Request.IsHttps &&
+            (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase));
+
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = !isLocalPlainHttp,
+            SameSite = SameSiteMode.Strict,
+            Path = "/api/auth",
+            Expires = new DateTimeOffset(DateTime.SpecifyKind(expiresAtUtc, DateTimeKind.Utc))
+        };
     }
 }

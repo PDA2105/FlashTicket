@@ -74,6 +74,16 @@ public class ExceptionHandlingMiddleware
                 message = forbiddenEx.Message;
                 break;
 
+            case UnauthorizedException unauthorizedEx:
+                statusCode = (int)HttpStatusCode.Unauthorized;   // 401
+                message = unauthorizedEx.Message;
+                break;
+
+            case TooManyRequestsException tooManyRequestsEx:
+                statusCode = (int)HttpStatusCode.TooManyRequests; // 429
+                message = tooManyRequestsEx.Message;
+                break;
+
             case InvalidOperationException invalidOpEx:
                 statusCode = (int)HttpStatusCode.BadRequest;     // 400
                 message = invalidOpEx.Message;

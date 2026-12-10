@@ -1,7 +1,7 @@
 name: CD
 
-# Tự động triển khai lên AWS EC2 mỗi khi workflow CI trên nhánh `main` hoàn tất thành công (qua cổng `ci-gate`),
-# hoặc khi quản trị viên chủ động bấm "Run workflow" thủ công.
+# Tự động biên dịch Docker Image trên GitHub Runner, đẩy lên GitHub Container Registry (ghcr.io)
+# và triển khai zero-build lên AWS EC2 mỗi khi CI trên nhánh `main` hoàn tất thành công.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -16,10 +16,11 @@ concurrency:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   deploy:
-    name: deploy-ec2
+    name: build-ghcr-and-deploy-ec2
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
@@ -40,6 +41,12 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout đúng mã nguồn đã vượt qua cổng CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
       - name: Khởi tạo phiên kết nối OpenSSH an toàn
         env:
           EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
@@ -54,77 +61,170 @@ jobs:
           ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Triển khai bản cập nhật lên AWS EC2 (/opt/flashticket)
+      - name: Đăng nhập GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Xác định dịch vụ cần đóng gói Image & đọc tham số build Frontend
+        id: meta
         env:
           EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
           EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
           EC2_PORT: ${{ secrets.EC2_PORT || '22' }}
+          CFG_VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          CFG_VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
         run: |
           HOST=$(printf '%s' "$EC2_HOST" | tr -d ' \t\r\n')
           USER_NAME=$(printf '%s' "$EC2_USER" | tr -d ' \t\r\n')
           PORT=$(printf '%s' "$EC2_PORT" | tr -d ' \t\r\n')
+
+          GHCR_OWNER=$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TARGET_SHA=$(git rev-parse HEAD)
+          SHORT_SHA=$(git rev-parse --short=12 HEAD)
+
+          # Đọc commit hiện tại và biến build-time VITE_* từ /opt/flashticket/.env trên EC2 (fallback an toàn)
+          REMOTE_INFO=$(ssh -i ~/.ssh/deploy_key -p "$PORT" -o ConnectTimeout=15 "${USER_NAME}@${HOST}" 'bash -s' <<'REMOTE_EOF'
+          cd /opt/flashticket 2>/dev/null || exit 0
+          R_SHA=$(git rev-parse HEAD 2>/dev/null || true)
+          R_API=$(grep -E '^VITE_API_BASE_URL=' .env 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '\r' | sed -E "s/^['\"]|['\"]$//g" || true)
+          R_GOOGLE=$(grep -E '^VITE_GOOGLE_CLIENT_ID=' .env 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '\r' | sed -E "s/^['\"]|['\"]$//g" || true)
+          printf 'REMOTE_SHA=%s\nREMOTE_API=%s\nREMOTE_GOOGLE=%s\n' "$R_SHA" "$R_API" "$R_GOOGLE"
+          REMOTE_EOF
+          )
+
+          REMOTE_SHA=$(printf '%s\n' "$REMOTE_INFO" | grep '^REMOTE_SHA=' | cut -d '=' -f2-)
+          REMOTE_API=$(printf '%s\n' "$REMOTE_INFO" | grep '^REMOTE_API=' | cut -d '=' -f2-)
+          REMOTE_GOOGLE=$(printf '%s\n' "$REMOTE_INFO" | grep '^REMOTE_GOOGLE=' | cut -d '=' -f2-)
+
+          VITE_API="${CFG_VITE_API_BASE_URL:-${REMOTE_API:-/api}}"
+          VITE_GOOGLE="${CFG_VITE_GOOGLE_CLIENT_ID:-${REMOTE_GOOGLE:-}}"
+
+          BUILD_BACKEND=false
+          BUILD_FRONTEND=false
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$REMOTE_SHA" ] || [ "$REMOTE_SHA" = "$TARGET_SHA" ] || ! git cat-file -e "${REMOTE_SHA}^{commit}" 2>/dev/null; then
+            BUILD_BACKEND=true
+            BUILD_FRONTEND=true
+          else
+            CHANGED_FILES=$(git diff --name-only "$REMOTE_SHA" "$TARGET_SHA")
+            echo "Các file thay đổi giữa ${REMOTE_SHA}..${TARGET_SHA}:"
+            echo "$CHANGED_FILES"
+            if echo "$CHANGED_FILES" | grep -Eq '^(backend/|docker-compose\.yml$|docker-compose\.prod\.yml$)'; then
+              BUILD_BACKEND=true
+            fi
+            if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|docker-compose\.yml$|docker-compose\.prod\.yml$|\.env\.example$)'; then
+              BUILD_FRONTEND=true
+            fi
+          fi
+
+          # Nếu package trên GHCR chưa tồn tại lần đầu, bắt buộc build & push để EC2 pull được
+          if ! docker buildx imagetools inspect "ghcr.io/${GHCR_OWNER}/flashticket-backend:latest" >/dev/null 2>&1; then
+            BUILD_BACKEND=true
+          fi
+          if ! docker buildx imagetools inspect "ghcr.io/${GHCR_OWNER}/flashticket-frontend:latest" >/dev/null 2>&1; then
+            BUILD_FRONTEND=true
+          fi
+
+          {
+            echo "ghcr_owner=${GHCR_OWNER}"
+            echo "target_sha=${TARGET_SHA}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "build_backend=${BUILD_BACKEND}"
+            echo "build_frontend=${BUILD_FRONTEND}"
+            echo "vite_api_base_url=${VITE_API}"
+            echo "vite_google_client_id=${VITE_GOOGLE}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build & Push Backend Image lên GHCR
+        if: steps.meta.outputs.build_backend == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/flashticket-backend:latest
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/flashticket-backend:${{ steps.meta.outputs.short_sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build & Push Frontend Image lên GHCR
+        if: steps.meta.outputs.build_frontend == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=${{ steps.meta.outputs.vite_api_base_url }}
+            VITE_GOOGLE_CLIENT_ID=${{ steps.meta.outputs.vite_google_client_id }}
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/flashticket-frontend:latest
+            ghcr.io/${{ steps.meta.outputs.ghcr_owner }}/flashticket-frontend:${{ steps.meta.outputs.short_sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Pull Images từ GHCR & Cập nhật Zero-Build trên AWS EC2 (/opt/flashticket)
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST || secrets.IP }}
+          EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+          EC2_PORT: ${{ secrets.EC2_PORT || '22' }}
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_OWNER: ${{ steps.meta.outputs.ghcr_owner }}
+          TARGET_SHA: ${{ steps.meta.outputs.target_sha }}
+        run: |
+          HOST=$(printf '%s' "$EC2_HOST" | tr -d ' \t\r\n')
+          USER_NAME=$(printf '%s' "$EC2_USER" | tr -d ' \t\r\n')
+          PORT=$(printf '%s' "$EC2_PORT" | tr -d ' \t\r\n')
+
+          # 1. Đăng nhập tạm thời vào ghcr.io qua stdin (không lộ token trên process args)
+          printf '%s\n' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key \
+              -p "$PORT" \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=15 \
+              "${USER_NAME}@${HOST}" \
+              "docker login ghcr.io -u '${GHCR_ACTOR}' --password-stdin"
+
+          # 2. Pull images & khởi động lại containers zero-build trên EC2
           ssh -i ~/.ssh/deploy_key \
               -p "$PORT" \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=30 \
               -o ServerAliveCountMax=6 \
-              "${USER_NAME}@${HOST}" 'bash -s' <<'EOF'
+              "${USER_NAME}@${HOST}" \
+              "GHCR_OWNER='${GHCR_OWNER}' TARGET_SHA='${TARGET_SHA}' bash -s" <<'EOF'
           set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
           sudo -n chown -R "$(id -un):$(id -gn)" /opt/flashticket || true
           cd /opt/flashticket
           chmod 600 .env || true
           git config --global --add safe.directory /opt/flashticket || true
 
-          echo "==> [1/5] Đồng bộ mã nguồn mới nhất từ nhánh main..."
-          BEFORE_SHA=$(git rev-parse HEAD)
+          echo "==> [1/5] Đồng bộ cấu hình mới nhất từ nhánh main (${TARGET_SHA})..."
           git fetch origin main
           git checkout main
-          git reset --hard origin/main
-          AFTER_SHA=$(git rev-parse HEAD)
-          echo "Commit trước: ${BEFORE_SHA}"
-          echo "Commit mới:   ${AFTER_SHA}"
+          git reset --hard "${TARGET_SHA}"
 
+          export GHCR_OWNER="${GHCR_OWNER}"
+          export IMAGE_TAG="latest"
           COMPOSE_CMD="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
           DOMAIN=$(grep -E '^DOMAIN_NAME=' .env 2>/dev/null | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)
           DOMAIN=${DOMAIN:-flashticket.online}
 
-          BUILD_BACKEND=false
-          BUILD_FRONTEND=false
+          echo "==> [2/5] Pull Docker Images dựng sẵn từ GHCR (Zero CPU/RAM Build trên EC2)..."
+          $COMPOSE_CMD pull backend frontend
+          docker logout ghcr.io >/dev/null 2>&1 || true
 
-          if [ "$BEFORE_SHA" = "$AFTER_SHA" ]; then
-            BUILD_BACKEND=true
-            BUILD_FRONTEND=true
-          else
-            CHANGED_FILES=$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA")
-            echo "Danh sách file thay đổi:"
-            echo "$CHANGED_FILES"
-            if echo "$CHANGED_FILES" | grep -Eq '^(backend/|docker-compose\.yml$)'; then
-              BUILD_BACKEND=true
-            fi
-            if echo "$CHANGED_FILES" | grep -Eq '^(frontend/|docker-compose\.yml$|\.env\.example$)'; then
-              BUILD_FRONTEND=true
-            fi
-          fi
-
-          echo "==> [2/5] Build Docker images tuần tự (tối ưu RAM cho EC2 t3.small)..."
-          if [ "$BUILD_BACKEND" = "true" ]; then
-            echo "-> Đang build flashticket-backend..."
-            $COMPOSE_CMD build backend
-          else
-            echo "-> Backend không thay đổi, bỏ qua bước build."
-          fi
-
-          if [ "$BUILD_FRONTEND" = "true" ]; then
-            echo "-> Đang build flashticket-frontend..."
-            $COMPOSE_CMD build frontend
-          else
-            echo "-> Frontend không thay đổi, bỏ qua bước build."
-          fi
-
-          echo "==> [3/5] Cập nhật containers & nạp lại cấu hình Nginx zero-downtime..."
-          $COMPOSE_CMD up -d --remove-orphans
+          echo "==> [3/5] Cập nhật containers (--no-build) & nạp lại cấu hình Nginx zero-downtime..."
+          $COMPOSE_CMD up -d --no-build --remove-orphans
           docker exec flashticket-nginx sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t && nginx -s reload'
 
           echo "==> [4/5] Kiểm tra sức khỏe (Healthcheck) HTTPS Frontend + Backend API..."

@@ -13,11 +13,15 @@ services:
     ports: !reset []
 
   backend:
+    image: ghcr.io/${GHCR_OWNER:-pda2105}/flashticket-backend:${IMAGE_TAG:-latest}
+    pull_policy: always
     ports: !reset []
     environment:
       EnableApiDocs: "false"
 
   frontend:
+    image: ghcr.io/${GHCR_OWNER:-pda2105}/flashticket-frontend:${IMAGE_TAG:-latest}
+    pull_policy: always
     ports: !reset []
 
   nginx:

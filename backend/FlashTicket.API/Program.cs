@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer; // Cần thiết cho JwtBea
 using Microsoft.IdentityModel.Tokens; // Cần thiết cho SymmetricSecurityKey và TokenValidationParameters
 using Microsoft.EntityFrameworkCore;
 using FlashTicket.Infrastructure;
+using FlashTicket.Infrastructure.Caching;
 using FlashTicket.Infrastructure.Data;
+using Microsoft.Extensions.Caching.Distributed;
 using FlashTicket.Application.Repositories; 
 using FlashTicket.Infrastructure.Repositories;
 using FlashTicket.API.Middlewares;
@@ -84,9 +86,6 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Cấu hình In-Memory Cache (hỗ trợ lưu OTP, Token khôi phục mật khẩu tạm thời)
-builder.Services.AddMemoryCache();
-
 // Cấu hình Redis ConnectionMultiplexer (Singleton cho toàn bộ ứng dụng)
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379";
 builder.Services.AddSingleton<IConnectionMultiplexer>(sp => 
@@ -97,6 +96,9 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
         ConnectTimeout = 5000,
         SyncTimeout = 5000
     }));
+
+// Cấu hình Redis IDistributedCache tập trung (OTP, ResetToken, RefreshToken) - thay thế hoàn toàn IMemoryCache
+builder.Services.AddSingleton<IDistributedCache, RedisDistributedCache>();
 
 // Đăng ký dịch vụ Distributed Lock
 builder.Services.AddScoped<IDistributedLockService, RedisDistributedLockService>();
@@ -132,10 +134,12 @@ builder.Services.AddScoped<IIssuedTicketRepository, IssuedTicketRepository>();
 // Đăng ký Background Worker chạy ngầm định kỳ
 builder.Services.AddHostedService<ExpiredOrderCleanupWorker>();
 
-// Cấu hình Security Services 
+// Cấu hình Security & Auth Services 
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IGoogleAuthService, GoogleAuthService>();
+builder.Services.AddScoped<IAuthSessionStore, RedisAuthSessionStore>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 
 // Cấu hình Authentication & JWT Bearer 
 builder.Services.AddAuthentication(options =>
