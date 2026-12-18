@@ -1,4 +1,6 @@
+using System;
 using FlashTicket.Domain.Entities;
+using FlashTicket.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace FlashTicket.Infrastructure
@@ -18,6 +20,18 @@ namespace FlashTicket.Infrastructure
         public DbSet<IssuedTicket> IssuedTickets { get; set; }
         public DbSet<TicketTransferHistory> TicketTransferHistories { get; set; }
         public DbSet<TicketResaleListing> TicketResaleListings { get; set; }
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+
+            // Đồng nhất toàn bộ cột DateTime/DateTime? đọc từ SQL Server datetime2 đều mang DateTimeKind.Utc
+            configurationBuilder.Properties<DateTime>()
+                .HaveConversion<UtcDateTimeValueConverter>();
+
+            configurationBuilder.Properties<DateTime?>()
+                .HaveConversion<NullableUtcDateTimeValueConverter>();
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

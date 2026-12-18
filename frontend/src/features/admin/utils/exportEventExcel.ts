@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { EventTicketOperationsResponse, EventTicketItemOperation } from '../types/adminTicket.types';
 import type { EventDetailDto } from '../../events/types/event.types';
-import { formatEventDate, formatDateTime } from '../../../utils/formatters';
+import { formatEventDate, formatDateTime, toLocalDateInputValue } from '../../../utils/formatters';
 
 /**
  * Tạo dữ liệu ma trận mảng 2 chiều (AOA) cho Sheet "Quyết toán tài chính"
@@ -203,7 +203,7 @@ export const exportEventFullWorkbookXLSX = (
   commissionRate = 0.05
 ) => {
   const safeTitle = (eventDetail.title || 'SuKien').replace(/[^a-zA-Z0-9\u00C0-\u1EF9]/g, '_');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = toLocalDateInputValue();
   const filename = `[SoSachExcel]_${safeTitle}_${dateStr}.xlsx`;
 
   const wb = XLSX.utils.book_new();
@@ -232,7 +232,7 @@ export const exportEventTicketsXLSX = (
   ticketsList: EventTicketItemOperation[]
 ) => {
   const safeTitle = (reportData.eventTitle || 'SuKien').replace(/[^a-zA-Z0-9\u00C0-\u1EF9]/g, '_');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = toLocalDateInputValue();
   const filename = `[DanhSachVe]_${safeTitle}_${dateStr}.xlsx`;
 
   const wb = XLSX.utils.book_new();
@@ -252,7 +252,7 @@ export const exportEventFinancialXLSX = (
   commissionRate = 0.05
 ) => {
   const safeTitle = (eventDetail.title || 'SuKien').replace(/[^a-zA-Z0-9\u00C0-\u1EF9]/g, '_');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = toLocalDateInputValue();
   const filename = `[QuyetToan]_${safeTitle}_${dateStr}.xlsx`;
 
   const wb = XLSX.utils.book_new();

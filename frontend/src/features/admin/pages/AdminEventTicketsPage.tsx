@@ -27,7 +27,7 @@ import type {
   EventTicketOperationsFilterRequest,
 } from '../types/adminTicket.types';
 import { Pagination } from '../../../components/common/Pagination';
-import { formatCurrency, formatDateTime } from '../../../utils/formatters';
+import { formatCurrency, formatDateTime, toLocalDateInputValue } from '../../../utils/formatters';
 import { ExportEventModal } from '../components/ExportEventModal';
 
 export const AdminEventTicketsPage: React.FC = () => {
@@ -70,7 +70,7 @@ export const AdminEventTicketsPage: React.FC = () => {
     if (dateFilterMode === 'all') return { fromDateParam: undefined, toDateParam: undefined };
 
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = toLocalDateInputValue(today);
 
     if (dateFilterMode === 'today') {
       return { fromDateParam: todayStr, toDateParam: todayStr };
@@ -79,13 +79,13 @@ export const AdminEventTicketsPage: React.FC = () => {
     if (dateFilterMode === '7days') {
       const past = new Date();
       past.setDate(today.getDate() - 7);
-      return { fromDateParam: past.toISOString().split('T')[0], toDateParam: todayStr };
+      return { fromDateParam: toLocalDateInputValue(past), toDateParam: todayStr };
     }
 
     if (dateFilterMode === '30days') {
       const past = new Date();
       past.setDate(today.getDate() - 30);
-      return { fromDateParam: past.toISOString().split('T')[0], toDateParam: todayStr };
+      return { fromDateParam: toLocalDateInputValue(past), toDateParam: todayStr };
     }
 
     if (dateFilterMode === 'custom') {

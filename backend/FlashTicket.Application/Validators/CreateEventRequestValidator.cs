@@ -17,7 +17,8 @@ public class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
 
         RuleFor(x => x.StartTime)
             .NotEmpty().WithMessage("Thời gian bắt đầu không được để trống.")
-            .Must(x => x > DateTime.UtcNow).WithMessage("Thời gian bắt đầu phải lớn hơn thời gian hiện tại.");
+            .Must(x => (x.Kind == DateTimeKind.Local ? x.ToUniversalTime() : x) > DateTime.UtcNow)
+            .WithMessage("Thời gian bắt đầu phải lớn hơn thời gian hiện tại.");
 
         RuleFor(x => x.EndTime)
             .NotEmpty().WithMessage("Thời gian kết thúc không được để trống.")
@@ -38,4 +39,4 @@ public class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
                 .GreaterThan(0).WithMessage("Số lượng vé phát hành phải lớn hơn 0.");
         });
     }
-}
+}

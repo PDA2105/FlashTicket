@@ -22,6 +22,59 @@ export const parseUtcDate = (dateInput?: string | Date): Date => {
 };
 
 /**
+ * Phân tích giá trị từ ô <input type="datetime-local" /> ("YYYY-MM-DDTHH:mm")
+ * chính xác theo giờ địa phương của người dùng, không phụ thuộc quirk parse chuỗi của trình duyệt.
+ */
+export const parseDatetimeLocalInput = (localValue: string): Date | null => {
+  if (!localValue || !localValue.includes('T')) return null;
+  const [datePart, timePart] = localValue.trim().split('T');
+  const [year, month, day] = datePart.split('-').map(Number);
+  const [hour = 0, minute = 0, second = 0] = timePart.split(':').map(Number);
+
+  if ([year, month, day, hour, minute].some((n) => Number.isNaN(n))) {
+    return null;
+  }
+
+  const d = new Date(year, month - 1, day, hour, minute, Number.isNaN(second) ? 0 : second, 0);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * Chuyển giá trị từ <input type="datetime-local" /> sang chuỗi ISO-8601 UTC ('...Z') để gửi lên Backend.
+ */
+export const datetimeLocalToUtcIso = (localValue: string): string => {
+  const parsed = parseDatetimeLocalInput(localValue);
+  if (parsed) {
+    return parsed.toISOString();
+  }
+  return new Date(localValue).toISOString();
+};
+
+/**
+ * Chuyển chuỗi thời gian UTC từ Backend sang định dạng "YYYY-MM-DDTHH:mm" theo giờ địa phương
+ * để hiển thị chính xác trong <input type="datetime-local" /> mà không bị lùi múi giờ.
+ */
+export const toDatetimeLocalInput = (dateInput?: string | Date): string => {
+  if (!dateInput) return '';
+  try {
+    const d = parseUtcDate(dateInput);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Định dạng đối tượng Date sang chuỗi "YYYY-MM-DD" theo ngày địa phương (tránh bị lùi ngày do .toISOString() ở khung 00:00-06:59 UTC+7).
+ */
+export const toLocalDateInputValue = (date: Date = new Date()): string => {
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/**
  * Định dạng số tiền sang chuẩn Việt Nam Đồng (VND)
  * Ví dụ: 150000 -> "150.000 ₫"
  */

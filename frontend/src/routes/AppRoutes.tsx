@@ -18,6 +18,7 @@ import { AdminEventsPage } from '../features/admin/pages/AdminEventsPage';
 import { AdminEventTicketsPage } from '../features/admin/pages/AdminEventTicketsPage';
 import { AdminFinancePage } from '../features/admin/pages/AdminFinancePage';
 import { PaymentResultPage } from '../features/payments/pages/PaymentResultPage';
+import { PolicyPlaceholderPage } from '../features/policies/pages/PolicyPlaceholderPage';
 import { CreditCard } from 'lucide-react';
 
 export const AppRoutes: React.FC = () => {
@@ -37,6 +38,8 @@ export const AppRoutes: React.FC = () => {
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
       <Route path="/events/:id" element={<EventDetailPage />} />
       <Route path="/payment-result" element={<PaymentResultPage />} />
+      <Route path="/policies" element={<PolicyPlaceholderPage />} />
+      <Route path="/policies/:slug" element={<PolicyPlaceholderPage />} />
 
       {/* ======================================================== */}
       {/* 2. Tuyến đường Khách hàng & Quản trị (Customer & Admin)  */}

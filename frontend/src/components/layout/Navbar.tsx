@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Ticket, Search, LogIn, UserPlus, User, LogOut, PackageCheck, Shield, Tag } from 'lucide-react';
+import { Ticket, Search, LogIn, UserPlus, User, LogOut, Shield } from 'lucide-react';
 import { useAuthStore } from '../../features/auth/stores/authStore';
 
 export const Navbar: React.FC = () => {
@@ -8,6 +8,7 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
 
   const { user, isAuthenticated, role, logout } = useAuthStore();
+  const isAdmin = isAuthenticated && Boolean(user) && role === 'Admin';
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +38,7 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Thanh tìm kiếm trung tâm */}
-        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md mx-4">
+        <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md mx-2">
           <div className="relative w-full">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -51,28 +52,27 @@ export const Navbar: React.FC = () => {
         </form>
 
         {/* Địa điểm & Navigation */}
-        <div className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#71717A]">
+        <div className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium text-[#71717A] shrink-0">
           <Link to="/" className="hover:text-[#18181B] transition-colors">
             Khám phá sự kiện
           </Link>
-          <Link
-            to="/resale-tickets"
-            className="hover:text-[#18181B] transition-colors flex items-center gap-1 font-semibold text-[#D97706] hover:text-[#B45309]"
-          >
-            <Tag className="w-4 h-4 text-[#D97706]" />
-            <span>Vé bán lại</span>
+          <Link to="/resale-tickets" className="hover:text-[#18181B] transition-colors">
+            Vé bán lại
           </Link>
           {isAuthenticated && (
             <>
-              <Link to="/my-tickets" className="hover:text-[#18181B] transition-colors flex items-center gap-1 font-semibold">
-                <Ticket className="w-4 h-4 text-[#2DC275]" />
-                <span>Vé của tôi</span>
+              <Link to="/my-tickets" className="hover:text-[#18181B] transition-colors">
+                Vé của tôi
               </Link>
-              <Link to="/my-orders" className="hover:text-[#18181B] transition-colors flex items-center gap-1">
-                <PackageCheck className="w-4 h-4 text-[#71717A]" />
-                <span>Đơn hàng</span>
+              <Link to="/my-orders" className="hover:text-[#18181B] transition-colors">
+                Đơn hàng
               </Link>
             </>
+          )}
+          {isAdmin && (
+            <Link to="/admin" className="hover:text-[#18181B] transition-colors">
+              Quản trị
+            </Link>
           )}
         </div>
 
@@ -80,6 +80,15 @@ export const Navbar: React.FC = () => {
         <div className="flex items-center gap-3 shrink-0">
           {isAuthenticated && user ? (
             <div className="flex items-center gap-3">
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className="lg:hidden text-sm font-medium text-[#71717A] hover:text-[#18181B] transition-colors"
+                >
+                  Quản trị
+                </Link>
+              )}
+
               <div className="flex items-center gap-2 px-3 py-1.5 bg-[#F4F4F5] rounded-md">
                 <div className="w-7 h-7 rounded-full bg-[#2DC275] text-black font-bold flex items-center justify-center text-xs">
                   {user.name ? user.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}

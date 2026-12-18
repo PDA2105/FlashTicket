@@ -19,6 +19,7 @@ using FlashTicket.Infrastructure.Services;
 using FlashTicket.Application.Common.Mappings;
 using StackExchange.Redis;
 using FlashTicket.API.Hubs;
+using FlashTicket.API.Converters;
 using FlashTicket.API.Services;
 using Scalar.AspNetCore;
 using Microsoft.OpenApi;
@@ -67,7 +68,11 @@ builder.Services.AddOpenApi(options =>
         return Task.CompletedTask;
     });
 });
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
+    });
 
 // Cấu hình CORS (Cross-Origin Resource Sharing) đọc từ IConfiguration (hỗ trợ cả dev :5173 và Docker Nginx :3000/:80)
 var allowedOriginsConfig = builder.Configuration["Cors:AllowedOrigins"];

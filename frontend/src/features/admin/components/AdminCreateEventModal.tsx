@@ -3,7 +3,12 @@ import { X, Plus, Trash2, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminApi } from '../api/adminApi';
 import type { CreateTicketTierInput } from '../types/admin.types';
-import { embedEventMetadata, DEFAULT_EVENT_IMAGE } from '../../../utils/formatters';
+import {
+  embedEventMetadata,
+  DEFAULT_EVENT_IMAGE,
+  parseDatetimeLocalInput,
+  datetimeLocalToUtcIso,
+} from '../../../utils/formatters';
 import { ImageUploadField } from './ImageUploadField';
 
 interface AdminCreateEventModalProps {
@@ -64,12 +69,20 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
       return;
     }
 
-    if (new Date(startTime) >= new Date(endTime)) {
+    const parsedStart = parseDatetimeLocalInput(startTime);
+    const parsedEnd = parseDatetimeLocalInput(endTime);
+
+    if (!parsedStart || !parsedEnd) {
+      toast.error('Định dạng thời gian không hợp lệ!');
+      return;
+    }
+
+    if (parsedStart >= parsedEnd) {
       toast.error('Thời gian bắt đầu phải diễn ra trước thời gian kết thúc!');
       return;
     }
 
-    if (new Date(startTime) <= new Date()) {
+    if (parsedStart <= new Date()) {
       toast.error('Thời gian bắt đầu sự kiện phải lớn hơn thời gian hiện tại!');
       return;
     }
@@ -100,8 +113,8 @@ export const AdminCreateEventModal: React.FC<AdminCreateEventModalProps> = ({
         title: title.trim(),
         description: finalDescription,
         location: location.trim(),
-        startTime: new Date(startTime).toISOString(),
-        endTime: new Date(endTime).toISOString(),
+        startTime: datetimeLocalToUtcIso(startTime),
+        endTime: datetimeLocalToUtcIso(endTime),
         tickets,
       });
 

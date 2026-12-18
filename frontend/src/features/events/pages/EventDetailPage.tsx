@@ -25,6 +25,7 @@ import {
   extractEventImage,
   getCleanDescription,
   getEventSaleStatus,
+  parseUtcDate,
   DEFAULT_EVENT_IMAGE,
 } from '../../../utils/formatters';
 
@@ -222,9 +223,11 @@ export const EventDetailPage: React.FC = () => {
     );
   }
 
-  const isHappeningNow =
-    new Date() >= new Date(event.startTime) && new Date() <= new Date(event.endTime);
-  const isEnded = new Date() > new Date(event.endTime);
+  const now = new Date();
+  const parsedStartTime = parseUtcDate(event.startTime);
+  const parsedEndTime = parseUtcDate(event.endTime);
+  const isHappeningNow = now >= parsedStartTime && now <= parsedEndTime;
+  const isEnded = now > parsedEndTime;
 
   // Tính giá vé khởi điểm thấp nhất
   const minPrice =

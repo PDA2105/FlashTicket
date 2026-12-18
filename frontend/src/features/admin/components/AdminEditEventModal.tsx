@@ -15,6 +15,9 @@ import {
   getCleanDescription,
   embedEventMetadata,
   formatCurrency,
+  toDatetimeLocalInput,
+  parseDatetimeLocalInput,
+  datetimeLocalToUtcIso,
 } from '../../../utils/formatters';
 import { ImageUploadField } from './ImageUploadField';
 
@@ -32,17 +35,6 @@ interface EditableTicketTier {
   totalQuantity: number;
   availableQuantity: number;
 }
-
-const toDatetimeLocal = (isoString?: string): string => {
-  if (!isoString) return '';
-  try {
-    const d = new Date(isoString);
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  } catch {
-    return '';
-  }
-};
 
 export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
   isOpen,
@@ -68,8 +60,8 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
       setDescription(getCleanDescription(event.description));
       setImageUrl(extractEventImage(event.description));
       setLocation(event.location || '');
-      setStartTime(toDatetimeLocal(event.startTime));
-      setEndTime(toDatetimeLocal(event.endTime));
+      setStartTime(toDatetimeLocalInput(event.startTime));
+      setEndTime(toDatetimeLocalInput(event.endTime));
 
       // Tải danh sách các hạng vé hiện có của sự kiện
       setIsLoadingTickets(true);
@@ -105,7 +97,15 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
       return;
     }
 
-    if (new Date(startTime) >= new Date(endTime)) {
+    const parsedStart = parseDatetimeLocalInput(startTime);
+    const parsedEnd = parseDatetimeLocalInput(endTime);
+
+    if (!parsedStart || !parsedEnd) {
+      toast.error('Định dạng thời gian không hợp lệ!');
+      return;
+    }
+
+    if (parsedStart >= parsedEnd) {
       toast.error('Thời gian bắt đầu phải diễn ra trước thời gian kết thúc!');
       return;
     }
@@ -119,8 +119,8 @@ export const AdminEditEventModal: React.FC<AdminEditEventModalProps> = ({
         title: title.trim(),
         description: finalDescription,
         location: location.trim(),
-        startTime: new Date(startTime).toISOString(),
-        endTime: new Date(endTime).toISOString(),
+        startTime: datetimeLocalToUtcIso(startTime),
+        endTime: datetimeLocalToUtcIso(endTime),
       });
 
       toast.success('Đã cập nhật thông tin sự kiện thành công!');

@@ -31,8 +31,10 @@ public class EventService : IEventService
         // Chuyển đổi dữ liệu từ DTO sang Entity
         var eventEntity = _mapper.Map<Event>(request);
         
-        // Đảm bảo Id của Event và các vé được khởi tạo đúng và AvailableQuantity = TotalQuantity
+        // Đảm bảo Id của Event, chuẩn hóa thời gian về UTC và AvailableQuantity = TotalQuantity
         eventEntity.Id = Guid.NewGuid();
+        eventEntity.StartTime = NormalizeToUtc(request.StartTime);
+        eventEntity.EndTime = NormalizeToUtc(request.EndTime);
         eventEntity.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
 
         foreach (var ticket in eventEntity.Tickets)
@@ -96,18 +98,23 @@ public class EventService : IEventService
             }
         }
 
-        // 4. Tiến hành gán cập nhật thông tin
+        // 4. Tiến hành gán cập nhật thông tin (chuẩn hóa StartTime/EndTime về UTC)
         existingEvent.Title = request.Title;
         existingEvent.Description = request.Description;
         existingEvent.Location = request.Location;
-        existingEvent.StartTime = request.StartTime;
-        existingEvent.EndTime = request.EndTime;
+        existingEvent.StartTime = NormalizeToUtc(request.StartTime);
+        existingEvent.EndTime = NormalizeToUtc(request.EndTime);
 
         _unitOfWork.Events.Update(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return _mapper.Map<EventResponse>(existingEvent);
     }
+
+    private static DateTime NormalizeToUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Local
+            ? value.ToUniversalTime()
+            : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
     public async Task DeleteEventAsync(Guid id, CancellationToken cancellationToken = default)
     {
